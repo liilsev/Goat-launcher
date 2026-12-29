@@ -487,7 +487,7 @@ private fun ClockGlassCard(
     cornerRadius = 28.dp,
     highlightAccent = true,
     alphaMultiplier = 0.78f,
-    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
   ) {
     Column(
       modifier = Modifier.fillMaxSize(),
@@ -497,8 +497,8 @@ private fun ClockGlassCard(
       Text(
         text = timeText,
         style = MaterialTheme.typography.displayLarge.copy(
-          fontSize = 74.sp,
-          lineHeight = 76.sp,
+          fontSize = 66.sp,
+          lineHeight = 68.sp,
           fontWeight = FontWeight.Light,
         ),
         color = FrostWhite,
