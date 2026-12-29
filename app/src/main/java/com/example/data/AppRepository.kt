@@ -11,7 +11,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.BatteryManager
@@ -22,11 +22,21 @@ import android.util.LruCache
 import androidx.core.graphics.createBitmap
 import com.example.model.AppCategory
 import com.example.model.AppEntry
+import com.example.model.GoatGlyph
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
 class AppRepository(private val context: Context) {
+
+  private companion object {
+    val PHONE_APPS = setOf("com.google.android.dialer", "com.android.dialer", "com.android.contacts", "com.samsung.android.dialer")
+    val CONTACTS_APPS = setOf("com.google.android.contacts", "com.android.contacts", "com.samsung.android.app.contacts")
+    val MESSAGE_APPS = setOf("com.google.android.apps.messaging", "com.android.mms", "com.android.messaging", "com.samsung.android.messaging")
+    val CAMERA_APPS = setOf("com.android.camera", "com.android.camera2", "com.google.android.GoogleCamera", "com.sec.android.app.camera")
+    val FILE_APPS = setOf("com.mi.android.globalFileexplorer", "com.android.fileexplorer", "com.android.documentsui", "com.google.android.documentsui", "com.sec.android.app.myfiles")
+    val GALLERY_APPS = setOf("com.miui.gallery", "com.android.gallery3d", "com.sec.android.gallery3d")
+  }
 
   private val packageManager: PackageManager = context.packageManager
   private val iconCache = LruCache<String, Bitmap>(160)
@@ -66,11 +76,29 @@ class AppRepository(private val context: Context) {
           category = classifyApp(activityInfo.packageName, label, appInfo),
           isSystemApp = isSystem,
           sortLetter = sortLetter,
+          glyph = if (isSystem) glyphFor(activityInfo.packageName, activityInfo.name) else null,
         )
       }
       .distinctBy { it.key }
       .sortedBy { it.label.lowercase(Locale.getDefault()) }
       .toList()
+  }
+
+  /** Which of Goat's own icons suits this system app, if any. */
+  private fun glyphFor(packageName: String, activityName: String): GoatGlyph? {
+    val activity = activityName.lowercase()
+    return when {
+      packageName == "com.android.settings" -> GoatGlyph.SETTINGS.takeIf { activity.endsWith(".settings") }
+      // Some phones keep the dialer and the contacts in one package.
+      packageName in CONTACTS_APPS && ("contact" in activity || "people" in activity) -> GoatGlyph.CONTACTS
+      packageName in PHONE_APPS -> GoatGlyph.PHONE
+      packageName in CONTACTS_APPS -> GoatGlyph.CONTACTS
+      packageName in MESSAGE_APPS -> GoatGlyph.MESSAGES
+      packageName in CAMERA_APPS -> GoatGlyph.CAMERA
+      packageName in FILE_APPS -> GoatGlyph.FILES
+      packageName in GALLERY_APPS -> GoatGlyph.GALLERY
+      else -> null
+    }
   }
 
   private fun classifyApp(
@@ -123,16 +151,24 @@ class AppRepository(private val context: Context) {
     bitmap
   }
 
+  /**
+   * A full square of artwork. Adaptive icons are painted layer by layer, so the
+   * phone's own circle mask does not end up floating inside Goat's glass tile.
+   */
   private fun drawableToBitmap(drawable: Drawable, targetSize: Int): Bitmap {
-    if (drawable is BitmapDrawable && drawable.bitmap != null) {
-      val src = drawable.bitmap
-      if (src.width == targetSize && src.height == targetSize) return src
-      return Bitmap.createScaledBitmap(src, targetSize, targetSize, true)
-    }
     val bitmap = createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    drawable.setBounds(0, 0, canvas.width, canvas.height)
-    drawable.draw(canvas)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable) {
+      // The layers are drawn oversized; only the middle two thirds are meant to show.
+      val extra = targetSize / 4
+      listOfNotNull(drawable.background, drawable.foreground).forEach {
+        it.setBounds(-extra, -extra, targetSize + extra, targetSize + extra)
+        it.draw(canvas)
+      }
+    } else {
+      drawable.setBounds(0, 0, targetSize, targetSize)
+      drawable.draw(canvas)
+    }
     return bitmap
   }
 

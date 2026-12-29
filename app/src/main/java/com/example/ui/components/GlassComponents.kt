@@ -77,6 +77,8 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +91,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.AppEntry
 import com.example.model.GlassStylePreset
+import com.example.model.GoatGlyph
 import com.example.model.IconShapeStyle
 import com.example.model.LauncherTheme
 import com.example.ui.theme.FrostSilver
@@ -124,7 +127,7 @@ class StarBadgeShape : Shape {
 }
 
 fun iconShapeFor(style: IconShapeStyle): Shape = when (style) {
-  IconShapeStyle.SQUIRCLE -> RoundedCornerShape(26)
+  IconShapeStyle.SQUIRCLE -> RoundedCornerShape(28)
   IconShapeStyle.CIRCLE -> CircleShape
   IconShapeStyle.SOFT_SQUARE -> RoundedCornerShape(18)
   IconShapeStyle.STAR -> StarBadgeShape()
@@ -399,10 +402,10 @@ fun GlassSurface(
       Color.White.copy(alpha = 0.52f),
     )
     config.dynamicGlass -> listOf(
-      Color.White.copy(alpha = 0.68f),
-      config.accentSecondary.copy(alpha = 0.38f),
-      config.accentPrimary.copy(alpha = 0.34f),
-      Color.White.copy(alpha = 0.26f),
+      Color.White.copy(alpha = 0.90f),
+      Color(0xFF7AA2FF).copy(alpha = 0.55f),
+      config.accentPrimary.copy(alpha = 0.60f),
+      Color(0xFFCBB8FF).copy(alpha = 0.75f),
     )
     else -> listOf(
       Color.White.copy(alpha = 0.58f),
@@ -453,6 +456,16 @@ fun GlassSurface(
           start = Offset(size.width * 0.10f, 1.5f),
           end = Offset(size.width * 0.90f, 1.5f),
           strokeWidth = 2f,
+        )
+        val glow = minOf(size.height * 0.35f, 26.dp.toPx())
+        drawRect(
+          brush = Brush.verticalGradient(
+            listOf(Color.Transparent, Color(0x336E8BFF)),
+            startY = size.height - glow,
+            endY = size.height,
+          ),
+          topLeft = Offset(0f, size.height - glow),
+          size = Size(size.width, glow),
         )
       }
       .border(
@@ -858,30 +871,8 @@ fun LauncherAppTile(
       .padding(vertical = 4.dp, horizontal = 2.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Box(
-      modifier = Modifier
-        .size(baseIconDp)
-        .then(
-          if (showShadow) {
-            Modifier.shadow(
-              elevation = 12.dp,
-              shape = shape,
-              ambientColor = config.accentPrimary.copy(alpha = 0.45f),
-              spotColor = Color.Black.copy(alpha = 0.72f),
-            )
-          } else {
-            Modifier
-          }
-        )
-        .clip(shape)
-        .background(
-          Brush.linearGradient(
-            listOf(Color.White.copy(alpha = 0.14f), Color(0xFF0E1630).copy(alpha = 0.35f))
-          )
-        ),
-      contentAlignment = Alignment.Center,
-    ) {
-      val currentBitmap = bitmap
+    val currentBitmap = bitmap
+    val artwork: @Composable () -> Unit = {
       if (currentBitmap != null) {
         Image(
           bitmap = currentBitmap.asImageBitmap(),
@@ -896,35 +887,21 @@ fun LauncherAppTile(
           color = FrostWhite,
         )
       }
-
-      // Glossy diagonal liquid-glass sheen overlay (full-bleed, zero ugly padding box)
-      if (adaptiveGlassFrame) {
-        Box(
-          modifier = Modifier
-            .fillMaxSize()
-            .background(
-              Brush.linearGradient(
-                colors = listOf(
-                  Color.White.copy(alpha = 0.24f),
-                  Color.White.copy(alpha = 0.04f),
-                  Color.Transparent,
-                  Color.Black.copy(alpha = 0.12f),
-                )
-              )
-            )
-            .border(
-              width = 1.dp,
-              brush = Brush.linearGradient(
-                listOf(
-                  Color.White.copy(alpha = 0.62f),
-                  Color.White.copy(alpha = 0.12f),
-                  config.accentSecondary.copy(alpha = 0.28f),
-                )
-              ),
-              shape = shape,
-            )
-        )
+    }
+    // "Adaptive icons" is Goat's glass look; off shows each app's icon as it is.
+    if (adaptiveGlassFrame) {
+      GlassIconTile(shape = shape, size = baseIconDp, shadow = showShadow) {
+        val glyph = app.glyph
+        if (glyph != null) GoatGlyphArt(glyph, baseIconDp) else artwork()
       }
+    } else {
+      Box(
+        modifier = Modifier
+          .size(baseIconDp)
+          .then(if (showShadow) Modifier.shadow(8.dp, shape) else Modifier)
+          .clip(shape),
+        contentAlignment = Alignment.Center,
+      ) { artwork() }
     }
 
     if (showLabel) {
@@ -954,14 +931,12 @@ fun LauncherAppTile(
 
 @Composable
 fun GlassDockIcon(
-  icon: ImageVector,
+  glyph: GoatGlyph,
   contentDescription: String,
-  tint: Color = Color.White,
-  containerGradient: List<Color>,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
-  sizeDp: Dp = 56.dp,
-  shape: Shape = RoundedCornerShape(17.dp),
+  sizeDp: Dp = 58.dp,
+  shape: Shape = RoundedCornerShape(28),
   testTag: String? = null,
 ) {
   val interactionSource = remember { MutableInteractionSource() }
@@ -972,57 +947,22 @@ fun GlassDockIcon(
     label = "dockPress",
   )
 
-  Box(
+  GlassIconTile(
+    shape = shape,
+    size = sizeDp,
+    shadow = true,
     modifier = modifier
-      .minimumInteractiveComponentSize()
-      .size(sizeDp)
       .scale(scale)
-      .shadow(
-        elevation = 14.dp,
-        shape = shape,
-        ambientColor = containerGradient.first().copy(alpha = 0.65f),
-        spotColor = Color.Black.copy(alpha = 0.72f),
-      )
-      .clip(shape)
-      .background(Brush.verticalGradient(containerGradient))
-      .drawBehind {
-        // Glossy top-half bubble highlight just like the reference dock tiles
-        drawRoundRect(
-          brush = Brush.verticalGradient(
-            colors = listOf(Color.White.copy(alpha = 0.42f), Color.Transparent),
-            startY = 0f,
-            endY = size.height * 0.54f,
-          ),
-          topLeft = Offset(size.width * 0.06f, size.height * 0.04f),
-          size = Size(size.width * 0.88f, size.height * 0.48f),
-          cornerRadius = CornerRadius(size.width * 0.24f, size.width * 0.24f),
-        )
-      }
-      .border(
-        width = 1.2.dp,
-        brush = Brush.linearGradient(
-          listOf(
-            Color.White.copy(alpha = 0.82f),
-            Color.White.copy(alpha = 0.22f),
-            containerGradient.last().copy(alpha = 0.45f),
-          )
-        ),
-        shape = shape,
-      )
       .clickable(
         interactionSource = interactionSource,
         indication = null,
+        onClickLabel = contentDescription,
         onClick = onClick,
       )
+      .semantics { this.contentDescription = contentDescription }
       .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
-    contentAlignment = Alignment.Center,
   ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = contentDescription,
-      tint = tint,
-      modifier = Modifier.size(sizeDp * 0.50f),
-    )
+    GoatGlyphArt(glyph, sizeDp)
   }
 }
 

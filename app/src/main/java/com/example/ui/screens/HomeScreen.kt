@@ -28,17 +28,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CenterFocusWeak
-import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
@@ -81,6 +77,7 @@ import androidx.compose.ui.util.lerp
 import com.example.R
 import com.example.model.AppEntry
 import com.example.model.GestureAction
+import com.example.model.GoatGlyph
 import com.example.model.LauncherDestination
 import com.example.model.LauncherPrefs
 import com.example.model.PageTransitionStyle
@@ -372,30 +369,26 @@ fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             GlassDockIcon(
-              icon = Icons.Rounded.Phone,
+              glyph = GoatGlyph.PHONE,
               contentDescription = stringResource(R.string.cd_phone),
-              containerGradient = listOf(Color(0xFF4ADE80), Color(0xFF16A34A), Color(0xFF15803D)),
               onClick = onLaunchDialer,
               testTag = "dock_phone_button",
             )
             GlassDockIcon(
-              icon = Icons.Rounded.ChatBubble,
+              glyph = GoatGlyph.MESSAGES,
               contentDescription = stringResource(R.string.cd_messages),
-              containerGradient = listOf(Color(0xFF7DD3FC), Color(0xFF3B82F6), Color(0xFF1D4ED8)),
               onClick = onLaunchMessages,
               testTag = "dock_messages_button",
             )
             GlassDockIcon(
-              icon = Icons.Rounded.CameraAlt,
+              glyph = GoatGlyph.CAMERA,
               contentDescription = stringResource(R.string.cd_camera),
-              containerGradient = listOf(Color(0xFF94A3B8), Color(0xFF334155), Color(0xFF0F172A)),
               onClick = onLaunchCamera,
               testTag = "dock_camera_button",
             )
             GlassDockIcon(
-              icon = Icons.Rounded.Apps,
+              glyph = GoatGlyph.APPS,
               contentDescription = stringResource(R.string.cd_app_drawer),
-              containerGradient = listOf(Color(0xFF818CF8), Color(0xFF4F46E5), Color(0xFF1E3A8A)),
               onClick = { onNavigate(LauncherDestination.AppDrawer) },
               testTag = "dock_drawer_button",
             )

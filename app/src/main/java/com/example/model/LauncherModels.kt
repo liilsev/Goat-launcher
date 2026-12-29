@@ -37,7 +37,7 @@ enum class PageTransitionStyle(val label: String) {
 }
 
 enum class ThemeCategory(val label: String) {
-  FEATURED("Featured"),
+  FEATURED("Premium"),
   CLASSIC("Classic"),
   CUSTOM("Custom"),
 }
@@ -51,6 +51,9 @@ enum class GestureAction(val label: String) {
   THEME_MANAGER("Theme Manager"),
 }
 
+/** System apps that Goat draws with its own icon. */
+enum class GoatGlyph { PHONE, MESSAGES, CAMERA, SETTINGS, FILES, GALLERY, CONTACTS, APPS }
+
 @Immutable
 data class AppEntry(
   val packageName: String,
@@ -59,6 +62,7 @@ data class AppEntry(
   val category: AppCategory,
   val isSystemApp: Boolean,
   val sortLetter: String,
+  val glyph: GoatGlyph? = null,
 ) {
   val key: String get() = "$packageName/$activityName"
 }

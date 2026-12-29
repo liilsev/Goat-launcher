@@ -23,12 +23,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.GoatGlyph
 import com.example.model.IconShapeStyle
 import com.example.model.LauncherDestination
 import com.example.model.LauncherPrefs
@@ -395,33 +392,29 @@ fun CustomizeScreen(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         GlassDockIcon(
-          icon = Icons.Rounded.Phone,
+          glyph = GoatGlyph.PHONE,
           contentDescription = "Phone preview",
-          containerGradient = listOf(Color(0xFF4ADE80), Color(0xFF16A34A)),
           sizeDp = previewSize,
           shape = previewShape,
           onClick = {},
         )
         GlassDockIcon(
-          icon = Icons.Rounded.ChatBubble,
+          glyph = GoatGlyph.MESSAGES,
           contentDescription = "Messages preview",
-          containerGradient = listOf(Color(0xFF7DD3FC), Color(0xFF2563EB)),
           sizeDp = previewSize,
           shape = previewShape,
           onClick = {},
         )
         GlassDockIcon(
-          icon = Icons.Rounded.CameraAlt,
+          glyph = GoatGlyph.CAMERA,
           contentDescription = "Camera preview",
-          containerGradient = listOf(Color(0xFF94A3B8), Color(0xFF1E293B)),
           sizeDp = previewSize,
           shape = previewShape,
           onClick = {},
         )
         GlassDockIcon(
-          icon = Icons.Rounded.Apps,
+          glyph = GoatGlyph.APPS,
           contentDescription = "Drawer preview",
-          containerGradient = listOf(Color(0xFF818CF8), Color(0xFF3730A3)),
           sizeDp = previewSize,
           shape = previewShape,
           onClick = {},
