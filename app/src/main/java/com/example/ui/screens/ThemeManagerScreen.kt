@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Palette
@@ -57,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -67,7 +69,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.IconPackInfo
 import com.example.data.LauncherThemes
+import com.example.model.IconSource
 import com.example.model.LauncherPrefs
 import com.example.model.LauncherTheme
 import com.example.model.ThemeCategory
@@ -96,10 +100,19 @@ fun ThemeManagerScreen(
   onDeleteCustomTheme: (String) -> Unit,
   onPickStandaloneWallpaper: (Uri?) -> Unit,
   onBack: () -> Unit,
+  iconPacks: List<IconPackInfo> = emptyList(),
+  onSelectIcons: (String) -> Unit = {},
+  onImportMod: (Uri) -> Unit = {},
+  startOnIcons: Boolean = false,
 ) {
   BackHandler(onBack = onBack)
 
   var selectedTab by remember { mutableStateOf(ThemeCategory.FEATURED) }
+  var iconsTab by remember { mutableStateOf(startOnIcons) }
+  val modPicker = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocument(),
+    onResult = { uri -> if (uri != null) onImportMod(uri) },
+  )
   var showCreateDialog by remember { mutableStateOf(false) }
 
   val standaloneWallpaperPicker = rememberLauncherForActivityResult(
@@ -152,19 +165,29 @@ fun ThemeManagerScreen(
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 12.dp, vertical = 4.dp),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       ThemeCategory.entries.forEach { category ->
         GlassChip(
           label = category.label,
-          selected = selectedTab == category,
+          selected = !iconsTab && selectedTab == category,
           leadingIcon = if (category == ThemeCategory.FEATURED) GoatCrown else null,
           leadingTint = if (category == ThemeCategory.FEATURED) SolarGold else null,
-          onClick = { selectedTab = category },
+          onClick = {
+            selectedTab = category
+            iconsTab = false
+          },
           modifier = Modifier.weight(1f),
           testTag = "theme_tab_${category.name.lowercase()}",
         )
       }
+      GlassChip(
+        label = "Icons",
+        selected = iconsTab,
+        onClick = { iconsTab = true },
+        modifier = Modifier.weight(1f),
+        testTag = "theme_tab_icons",
+      )
     }
 
     Spacer(modifier = Modifier.height(8.dp))
@@ -176,7 +199,41 @@ fun ThemeManagerScreen(
       contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      if (selectedTab == ThemeCategory.FEATURED) {
+      if (iconsTab) {
+        val current = when {
+          prefs.iconSource.isNotEmpty() -> prefs.iconSource
+          prefs.adaptiveIcons -> "glass"
+          else -> "original"
+        }
+        val choices = buildList {
+          add(Triple("glass", "Goat Glass", "Goat's own icons in glass tiles"))
+          add(Triple("original", "Original", "Every app's icon as it comes"))
+          add(Triple(IconSource.MONO, "Mono", "Black and white icons"))
+          add(Triple(IconSource.TINT, "Theme Tint", "Icons in your theme's colour"))
+          prefs.customThemes.firstOrNull { IconSource.MOD + it.id == current }?.let {
+            add(Triple(current, "${it.name} icons", "From your theme mod"))
+          }
+          iconPacks.forEach {
+            add(Triple(IconSource.PACK + it.packageName, it.label, "Installed icon pack"))
+          }
+        }
+        items(choices.size) { index ->
+          val (id, title, subtitle) = choices[index]
+          IconChoiceRow(title, subtitle, selected = current == id, onClick = { onSelectIcons(id) })
+        }
+        if (iconPacks.isEmpty()) {
+          item {
+            Text(
+              text = "Icon packs you install from your app store show up here.",
+              style = MaterialTheme.typography.bodyMedium,
+              color = FrostSilver,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+          }
+        }
+      }
+
+      if (!iconsTab && selectedTab == ThemeCategory.FEATURED) {
         item {
           FeaturedThemeHeroCard(
             theme = LauncherThemes.auroraDream,
@@ -186,7 +243,9 @@ fun ThemeManagerScreen(
         }
       }
 
-      if (themesToShow.isEmpty() && selectedTab == ThemeCategory.CUSTOM) {
+      if (iconsTab) {
+        // Already listed above.
+      } else if (themesToShow.isEmpty() && selectedTab == ThemeCategory.CUSTOM) {
         item {
           GlassSurface(
             modifier = Modifier
@@ -249,35 +308,27 @@ fun ThemeManagerScreen(
       item { Spacer(modifier = Modifier.height(4.dp)) }
     }
 
-    // Bottom Glowing Create Theme Pill
-    GlassSurface(
+    // Bottom Glowing Pills
+    Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 12.dp, vertical = 10.dp)
-        .height(54.dp)
-        .clickable { showCreateDialog = true }
-        .testTag("create_theme_button"),
-      shape = RoundedCornerShape(50),
-      strongGlow = true,
+        .padding(horizontal = 12.dp, vertical = 10.dp),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Row(
-        modifier = Modifier.fillMaxSize(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Icon(
-          imageVector = Icons.Rounded.Palette,
-          contentDescription = null,
-          tint = Color(0xFF7DD3FC),
-          modifier = Modifier.size(22.dp),
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-          text = stringResource(R.string.create_theme),
-          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-          color = FrostWhite,
-        )
-      }
+      ActionPill(
+        label = stringResource(R.string.create_theme),
+        icon = Icons.Rounded.Palette,
+        onClick = { showCreateDialog = true },
+        modifier = Modifier.weight(1f).testTag("create_theme_button"),
+      )
+      ActionPill(
+        label = "Add Mod",
+        icon = Icons.Rounded.Extension,
+        onClick = {
+          modPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+        },
+        modifier = Modifier.weight(1f).testTag("import_mod_button"),
+      )
     }
   }
 
@@ -290,6 +341,54 @@ fun ThemeManagerScreen(
         showCreateDialog = false
       },
     )
+  }
+}
+
+@Composable
+private fun ActionPill(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  GlassSurface(
+    modifier = modifier
+      .height(54.dp)
+      .clickable(onClick = onClick),
+    shape = RoundedCornerShape(50),
+    strongGlow = true,
+  ) {
+    Row(
+      modifier = Modifier.fillMaxSize(),
+      horizontalArrangement = Arrangement.Center,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Icon(imageVector = icon, contentDescription = null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(22.dp))
+      Spacer(modifier = Modifier.width(10.dp))
+      Text(
+        text = label,
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = FrostWhite,
+        maxLines = 1,
+      )
+    }
+  }
+}
+
+@Composable
+private fun IconChoiceRow(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
+  GlassSurface(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clickable(onClick = onClick),
+    cornerRadius = 22.dp,
+    strongGlow = selected,
+    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+  ) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = FrostWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = FrostSilver)
+      }
+      if (selected) {
+        Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = SolarGold, modifier = Modifier.size(24.dp))
+      }
+    }
   }
 }
 

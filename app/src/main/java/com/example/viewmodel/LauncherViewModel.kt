@@ -4,15 +4,20 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppRepository
+import com.example.data.IconPackInfo
 import com.example.data.LauncherThemes
 import com.example.data.PreferencesRepository
 import com.example.data.WeatherService
 import com.example.model.AppCategory
 import com.example.model.AppEntry
 import com.example.model.GestureAction
+import com.example.model.GoatGlyph
+import com.example.model.HomeMode
+import com.example.model.IconSource
 import com.example.model.GlassStylePreset
 import com.example.model.IconShapeStyle
 import com.example.model.LauncherDestination
@@ -21,13 +26,20 @@ import com.example.model.LauncherTheme
 import com.example.model.PageTransitionStyle
 import com.example.model.ThemeCategory
 import com.example.model.WeatherSnapshot
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
@@ -40,7 +52,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   val backStack: StateFlow<List<LauncherDestination>> = _backStack.asStateFlow()
 
   private val _allApps = MutableStateFlow<List<AppEntry>>(emptyList())
-  val allApps: StateFlow<List<AppEntry>> = _allApps.asStateFlow()
+
+  private val _iconPacks = MutableStateFlow<List<IconPackInfo>>(emptyList())
+  val iconPacks: StateFlow<List<IconPackInfo>> = _iconPacks.asStateFlow()
+
+  private val _dockIcons = MutableStateFlow<Map<GoatGlyph, Bitmap>>(emptyMap())
+  val dockIcons: StateFlow<Map<GoatGlyph, Bitmap>> = _dockIcons.asStateFlow()
+
+  /** Bumped when Home is pressed, so the home pages slide back to the first one. */
+  private val _homeSignal = MutableStateFlow(0)
+  val homeSignal: StateFlow<Int> = _homeSignal.asStateFlow()
+
+  /** Bumped by the search gesture when there is no drawer to open. */
+  private val _searchSignal = MutableStateFlow(0)
+  val searchSignal: StateFlow<Int> = _searchSignal.asStateFlow()
+
+  private var weatherFetchedAt = 0L
 
   private val _isLoadingApps = MutableStateFlow(true)
   val isLoadingApps: StateFlow<Boolean> = _isLoadingApps.asStateFlow()
@@ -74,8 +101,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
   private var lastFetchedCity: String? = null
 
+  /** Installed apps, marked with where each one's icon should come from. */
+  val allApps: StateFlow<List<AppEntry>> = combine(
+    _allApps,
+    prefs.map { iconTagFor(it) }.distinctUntilChanged(),
+  ) { apps, tag -> apps to tag }
+    .map { (apps, tag) -> withContext(Dispatchers.IO) { applyIconSource(apps, tag) } }
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
   init {
     refreshApps()
+    viewModelScope.launch {
+      allApps.collect { updateDockIcons(it) }
+    }
     viewModelScope.launch {
       prefs.collect { current ->
         if (current.weatherCity != lastFetchedCity && current.showWeatherWidget) {
@@ -90,6 +128,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch {
       _isLoadingApps.value = true
       val loaded = appRepository.loadInstalledApps()
+      appRepository.iconPacks.clear()
+      _iconPacks.value = withContext(Dispatchers.IO) { appRepository.iconPacks.installed() }
       _allApps.value = loaded
       _isLoadingApps.value = false
       _batteryPercent.value = appRepository.getBatteryPercent()
@@ -100,13 +140,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   fun refreshDeviceStatus() {
     _batteryPercent.value = appRepository.getBatteryPercent()
     _isDefaultLauncher.value = appRepository.isDefaultLauncher()
+    // A launcher stays alive for days: fetch again when the weather is old or failed.
+    val old = System.currentTimeMillis() - weatherFetchedAt > 30 * 60_000L
+    if (prefs.value.showWeatherWidget && lastFetchedCity != null && !_weather.value.isLoading &&
+      (old || _weather.value.hasError)
+    ) {
+      fetchWeather()
+    }
   }
 
   fun fetchWeather(city: String = prefs.value.weatherCity) {
     viewModelScope.launch {
       _weather.value = _weather.value.copy(cityName = city, isLoading = true, hasError = false)
       val snapshot = weatherService.fetchWeatherForCity(city)
-      _weather.value = snapshot
+      val previous = _weather.value
+      // Offline for a moment: keep showing the last reading for the same city.
+      _weather.value = if (snapshot.hasError && previous.temperatureC != null &&
+        previous.cityName.equals(snapshot.cityName, ignoreCase = true)
+      ) {
+        previous.copy(isLoading = false, hasError = true)
+      } else {
+        weatherFetchedAt = System.currentTimeMillis()
+        snapshot
+      }
     }
   }
 
@@ -115,6 +171,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun navigateTo(destination: LauncherDestination) {
+    if (destination == LauncherDestination.AppDrawer && prefs.value.homeMode == HomeMode.ALL_ON_HOME) return
     _backStack.update { stack ->
       if (stack.lastOrNull() == destination) stack
       else if (destination == LauncherDestination.Home) listOf(LauncherDestination.Home)
@@ -140,6 +197,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     _drawerQuery.value = ""
     _homeSearchQuery.value = ""
     _backStack.value = listOf(LauncherDestination.Home)
+    _homeSignal.update { it + 1 }
   }
 
   fun setDrawerQuery(value: String) {
@@ -174,9 +232,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     when (action) {
       GestureAction.NONE -> Unit
       GestureAction.APP_DRAWER -> navigateTo(LauncherDestination.AppDrawer)
-      GestureAction.SEARCH -> {
-        navigateTo(LauncherDestination.AppDrawer)
-      }
+      GestureAction.SEARCH ->
+        if (prefs.value.homeMode == HomeMode.ALL_ON_HOME) _searchSignal.update { it + 1 }
+        else navigateTo(LauncherDestination.AppDrawer)
       GestureAction.NOTIFICATIONS -> appRepository.expandNotificationShade()
       GestureAction.SETTINGS -> navigateTo(LauncherDestination.Settings)
       GestureAction.THEME_MANAGER -> navigateTo(LauncherDestination.ThemeManager)
@@ -216,25 +274,92 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
   fun applyTheme(themeId: String) {
     viewModelScope.launch {
-      prefsRepository.update { it.copy(activeThemeId = themeId, customWallpaperUri = null) }
-      val theme = LauncherThemes.findById(themeId, prefs.value.customThemes)
-      showMessage("${theme.name} applied")
+      val hasIcons = themeId.startsWith("mod_") && appRepository.themeMods.hasIcons(themeId)
+      var name = ""
+      prefsRepository.update { current ->
+        name = LauncherThemes.findById(themeId, current.customThemes).name
+        val next = current.copy(activeThemeId = themeId, customWallpaperUri = null)
+        when {
+          hasIcons -> next.copy(iconSource = IconSource.MOD + themeId, adaptiveIcons = false)
+          // A mod's icons belong to its theme, so they leave with it.
+          current.iconSource.startsWith(IconSource.MOD) ->
+            next.copy(iconSource = IconSource.DEFAULT, adaptiveIcons = true)
+          else -> next
+        }
+      }
+      showMessage("$name applied")
+    }
+  }
+
+  /** `choice` is "glass", "original" or an [IconSource] value. */
+  fun selectIcons(choice: String) = updatePrefs {
+    when {
+      choice == "glass" -> it.copy(iconSource = IconSource.DEFAULT, adaptiveIcons = true)
+      choice == "original" -> it.copy(iconSource = IconSource.DEFAULT, adaptiveIcons = false)
+      choice.startsWith(IconSource.PACK) || choice.startsWith(IconSource.MOD) ->
+        it.copy(iconSource = choice, adaptiveIcons = false)
+      else -> it.copy(iconSource = choice, adaptiveIcons = true)
+    }
+  }
+
+  fun installMod(uri: Uri) {
+    viewModelScope.launch {
+      val result = withContext(Dispatchers.IO) {
+        runCatching {
+          val input = getApplication<Application>().contentResolver.openInputStream(uri)
+            ?: throw IOException("Could not open the file")
+          input.use { appRepository.themeMods.install(it) }
+        }
+      }
+      val mod = result.getOrNull()
+      if (mod == null) {
+        showMessage((result.exceptionOrNull() as? IOException)?.message ?: "Could not install mod")
+        return@launch
+      }
+      prefsRepository.update { it.copy(customThemes = listOf(mod.theme) + it.customThemes) }
+      applyTheme(mod.theme.id)
     }
   }
 
   fun setCustomWallpaper(uri: Uri?) {
     if (uri == null) return
-    // Persist read permission safely if supported by picker
-    runCatching {
-      getApplication<Application>().contentResolver.takePersistableUriPermission(
-        uri,
-        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-      )
-    }
     viewModelScope.launch {
-      prefsRepository.update { it.copy(customWallpaperUri = uri.toString()) }
+      val saved = keepImage(uri)
+      if (saved == null) {
+        showMessage("Could not read that picture")
+        return@launch
+      }
+      var replaced: String? = null
+      var themes = emptyList<LauncherTheme>()
+      prefsRepository.update {
+        replaced = it.customWallpaperUri
+        themes = it.customThemes
+        it.copy(customWallpaperUri = saved)
+      }
+      if (themes.none { it.customWallpaperUri == replaced }) deleteKeptImage(replaced)
       showMessage("Custom wallpaper updated")
     }
+  }
+
+  /**
+   * Copies a picked picture into the app. The picker's own link stops working
+   * after a restart, which would leave a blank wallpaper.
+   */
+  private suspend fun keepImage(uri: Uri): String? = withContext(Dispatchers.IO) {
+    val folder = File(getApplication<Application>().filesDir, "wallpapers").apply { mkdirs() }
+    val target = File(folder, "${UUID.randomUUID()}.img")
+    val copied = runCatching {
+      getApplication<Application>().contentResolver.openInputStream(uri)!!.use { input ->
+        target.outputStream().use { input.copyTo(it) }
+      }
+    }.isSuccess
+    if (copied && target.length() > 0) Uri.fromFile(target).toString() else null.also { target.delete() }
+  }
+
+  private fun deleteKeptImage(uri: String?) {
+    val path = uri?.let { Uri.parse(it) }?.takeIf { it.scheme == "file" }?.path ?: return
+    val file = File(path)
+    if (file.parentFile == File(getApplication<Application>().filesDir, "wallpapers")) file.delete()
   }
 
   fun createCustomTheme(
@@ -247,38 +372,85 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     wallpaperUri: String?,
   ) {
     val cleanName = name.trim().ifEmpty { "My Theme" }
-    val newTheme = LauncherTheme(
-      id = "custom_${UUID.randomUUID().toString().take(8)}",
-      name = cleanName,
-      subtitle = "Custom Style",
-      category = ThemeCategory.CUSTOM,
-      wallpaperRes = null,
-      customWallpaperUri = wallpaperUri,
-      accentPrimaryArgb = accentPrimaryArgb,
-      accentSecondaryArgb = accentSecondaryArgb,
-      bgStartArgb = bgStartArgb,
-      bgMidArgb = bgMidArgb,
-      bgEndArgb = bgEndArgb,
-      isBuiltIn = false,
-    )
     viewModelScope.launch {
-      prefsRepository.update { current ->
-        current.copy(
-          customThemes = listOf(newTheme) + current.customThemes,
-          activeThemeId = newTheme.id,
-          customWallpaperUri = null,
-        )
-      }
-      showMessage("$cleanName created & applied")
+      val newTheme = LauncherTheme(
+        id = "custom_${UUID.randomUUID().toString().take(8)}",
+        name = cleanName,
+        subtitle = "Custom Style",
+        category = ThemeCategory.CUSTOM,
+        wallpaperRes = null,
+        customWallpaperUri = wallpaperUri?.let { keepImage(Uri.parse(it)) },
+        accentPrimaryArgb = accentPrimaryArgb,
+        accentSecondaryArgb = accentSecondaryArgb,
+        bgStartArgb = bgStartArgb,
+        bgMidArgb = bgMidArgb,
+        bgEndArgb = bgEndArgb,
+        isBuiltIn = false,
+      )
+      prefsRepository.update { it.copy(customThemes = listOf(newTheme) + it.customThemes) }
+      applyTheme(newTheme.id)
     }
   }
 
   fun deleteCustomTheme(themeId: String) {
     viewModelScope.launch {
+      var wallpaper: String? = null
+      var inUse: String? = null
       prefsRepository.update { current ->
-        val nextThemes = current.customThemes.filterNot { it.id == themeId }
-        val nextActive = if (current.activeThemeId == themeId) "aurora_dream" else current.activeThemeId
-        current.copy(customThemes = nextThemes, activeThemeId = nextActive)
+        wallpaper = current.customThemes.firstOrNull { it.id == themeId }?.customWallpaperUri
+        inUse = current.customWallpaperUri
+        val next = current.copy(
+          customThemes = current.customThemes.filterNot { it.id == themeId },
+          activeThemeId = if (current.activeThemeId == themeId) "aurora_dream" else current.activeThemeId,
+        )
+        if (current.iconSource == IconSource.MOD + themeId) {
+          next.copy(iconSource = IconSource.DEFAULT, adaptiveIcons = true)
+        } else {
+          next
+        }
+      }
+      if (wallpaper != inUse) deleteKeptImage(wallpaper)
+      withContext(Dispatchers.IO) { appRepository.themeMods.delete(themeId) }
+    }
+  }
+
+  fun setHomeMode(mode: HomeMode) = updatePrefs { it.copy(homeMode = mode) }
+
+  private fun iconTagFor(prefs: LauncherPrefs): String =
+    if (prefs.iconSource == IconSource.TINT) {
+      val theme = LauncherThemes.findById(prefs.activeThemeId, prefs.customThemes)
+      "${IconSource.TINT}:${theme.accentPrimaryArgb}"
+    } else {
+      prefs.iconSource
+    }
+
+  private fun applyIconSource(apps: List<AppEntry>, tag: String): List<AppEntry> = when {
+    tag == IconSource.DEFAULT -> apps
+    // Recoloured icons replace Goat's own drawings everywhere.
+    tag == IconSource.MONO || tag.startsWith(IconSource.TINT) -> apps.map { it.copy(iconTag = tag, glyph = null) }
+    else -> apps.map { app ->
+      val covered = if (tag.startsWith(IconSource.PACK)) {
+        appRepository.iconPacks.covers(tag.removePrefix(IconSource.PACK), app.packageName, app.activityName)
+      } else {
+        appRepository.themeMods.iconFile(tag.removePrefix(IconSource.MOD), app.packageName) != null
+      }
+      if (covered) app.copy(iconTag = tag, glyph = null) else app
+    }
+  }
+
+  private suspend fun updateDockIcons(apps: List<AppEntry>) {
+    val wanted = mapOf(
+      GoatGlyph.PHONE to Intent(Intent.ACTION_DIAL),
+      GoatGlyph.MESSAGES to Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")),
+      GoatGlyph.CAMERA to Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
+    )
+    _dockIcons.value = buildMap {
+      for ((glyph, intent) in wanted) {
+        val app = appRepository.defaultAppFor(intent, apps) ?: continue
+        // Only a pack or mod changes the dock; otherwise it keeps Goat's drawings.
+        if (app.iconTag.startsWith(IconSource.PACK) || app.iconTag.startsWith(IconSource.MOD)) {
+          appRepository.loadAppIcon(app)?.let { put(glyph, it) }
+        }
       }
     }
   }
@@ -333,7 +505,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       return false
     }
     viewModelScope.launch {
-      prefsRepository.update { parsed }
+      prefsRepository.update { current -> parsed.copy(recentPackages = current.recentPackages) }
       showMessage("Settings restored")
     }
     return true

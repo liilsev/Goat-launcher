@@ -12,6 +12,8 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.GestureAction
 import com.example.model.GlassStylePreset
+import com.example.model.HomeMode
+import com.example.model.IconSource
 import com.example.model.IconShapeStyle
 import com.example.model.LauncherPrefs
 import com.example.model.LauncherTheme
@@ -36,6 +38,8 @@ class PreferencesRepository(private val context: Context) {
     val SHOW_ICON_LABELS = booleanPreferencesKey("show_icon_labels")
     val SHOW_ICON_SHADOWS = booleanPreferencesKey("show_icon_shadows")
     val ADAPTIVE_ICONS = booleanPreferencesKey("adaptive_icons")
+    val ICON_SOURCE = stringPreferencesKey("icon_source")
+    val HOME_MODE = stringPreferencesKey("home_mode")
     val GLASS_STYLE = stringPreferencesKey("glass_style")
     val BLUR_INTENSITY = floatPreferencesKey("blur_intensity")
     val TRANSPARENCY = floatPreferencesKey("transparency")
@@ -61,7 +65,13 @@ class PreferencesRepository(private val context: Context) {
     val CUSTOM_THEMES_JSON = stringPreferencesKey("custom_themes_json")
   }
 
-  val prefsFlow: Flow<LauncherPrefs> = context.launcherDataStore.data.map { p ->
+  val prefsFlow: Flow<LauncherPrefs> = context.launcherDataStore.data.map(::readPrefs)
+
+  suspend fun update(transform: (LauncherPrefs) -> LauncherPrefs) {
+    context.launcherDataStore.edit { p -> writePrefs(p, transform(readPrefs(p))) }
+  }
+
+  private fun readPrefs(p: Preferences): LauncherPrefs =
     LauncherPrefs(
       activeThemeId = p[Keys.ACTIVE_THEME_ID] ?: "aurora_dream",
       customWallpaperUri = p[Keys.CUSTOM_WALLPAPER_URI]?.takeIf { it.isNotBlank() },
@@ -70,6 +80,8 @@ class PreferencesRepository(private val context: Context) {
       showIconLabels = p[Keys.SHOW_ICON_LABELS] ?: true,
       showIconShadows = p[Keys.SHOW_ICON_SHADOWS] ?: true,
       adaptiveIcons = p[Keys.ADAPTIVE_ICONS] ?: true,
+      iconSource = p[Keys.ICON_SOURCE] ?: IconSource.DEFAULT,
+      homeMode = enumOrDefault(p[Keys.HOME_MODE], HomeMode.DRAWER),
       glassStyle = enumOrDefault(p[Keys.GLASS_STYLE], GlassStylePreset.FROSTED),
       blurIntensity = (p[Keys.BLUR_INTENSITY] ?: 0.72f).coerceIn(0f, 1f),
       transparency = (p[Keys.TRANSPARENCY] ?: 0.78f).coerceIn(0.2f, 0.96f),
@@ -94,45 +106,6 @@ class PreferencesRepository(private val context: Context) {
       recentPackages = decodeStringList(p[Keys.RECENT_PACKAGES_JSON]),
       customThemes = decodeThemes(p[Keys.CUSTOM_THEMES_JSON]),
     )
-  }
-
-  suspend fun update(transform: (LauncherPrefs) -> LauncherPrefs) {
-    context.launcherDataStore.edit { p ->
-      val current = LauncherPrefs(
-        activeThemeId = p[Keys.ACTIVE_THEME_ID] ?: "aurora_dream",
-        customWallpaperUri = p[Keys.CUSTOM_WALLPAPER_URI]?.takeIf { it.isNotBlank() },
-        iconShape = enumOrDefault(p[Keys.ICON_SHAPE], IconShapeStyle.SQUIRCLE),
-        iconSizeScale = (p[Keys.ICON_SIZE_SCALE] ?: 1.0f).coerceIn(0.8f, 1.3f),
-        showIconLabels = p[Keys.SHOW_ICON_LABELS] ?: true,
-        showIconShadows = p[Keys.SHOW_ICON_SHADOWS] ?: true,
-        adaptiveIcons = p[Keys.ADAPTIVE_ICONS] ?: true,
-        glassStyle = enumOrDefault(p[Keys.GLASS_STYLE], GlassStylePreset.FROSTED),
-        blurIntensity = (p[Keys.BLUR_INTENSITY] ?: 0.72f).coerceIn(0f, 1f),
-        transparency = (p[Keys.TRANSPARENCY] ?: 0.78f).coerceIn(0.2f, 0.96f),
-        cornerRadiusDp = (p[Keys.CORNER_RADIUS] ?: 18f).coerceIn(4f, 32f),
-        dynamicGlass = p[Keys.DYNAMIC_GLASS] ?: true,
-        homeColumns = (p[Keys.HOME_COLUMNS] ?: 4).coerceIn(3, 5),
-        drawerColumns = (p[Keys.DRAWER_COLUMNS] ?: 4).coerceIn(4, 5),
-        showClockWidget = p[Keys.SHOW_CLOCK_WIDGET] ?: true,
-        showWeatherWidget = p[Keys.SHOW_WEATHER_WIDGET] ?: true,
-        showSearchBar = p[Keys.SHOW_SEARCH_BAR] ?: true,
-        showDock = p[Keys.SHOW_DOCK] ?: true,
-        use24HourClock = p[Keys.USE_24_HOUR_CLOCK] ?: false,
-        showAZScroller = p[Keys.SHOW_AZ_SCROLLER] ?: true,
-        showRecentlyUsed = p[Keys.SHOW_RECENTLY_USED] ?: true,
-        pageTransition = enumOrDefault(p[Keys.PAGE_TRANSITION], PageTransitionStyle.SLIDE),
-        hapticsEnabled = p[Keys.HAPTICS_ENABLED] ?: true,
-        weatherCity = p[Keys.WEATHER_CITY]?.takeIf { it.isNotBlank() } ?: "Tunis",
-        swipeDownAction = enumOrDefault(p[Keys.SWIPE_DOWN_ACTION], GestureAction.NOTIFICATIONS),
-        doubleTapAction = enumOrDefault(p[Keys.DOUBLE_TAP_ACTION], GestureAction.SEARCH),
-        pinnedPackages = decodeStringList(p[Keys.PINNED_PACKAGES_JSON]),
-        hiddenPackages = p[Keys.HIDDEN_PACKAGES] ?: emptySet(),
-        recentPackages = decodeStringList(p[Keys.RECENT_PACKAGES_JSON]),
-        customThemes = decodeThemes(p[Keys.CUSTOM_THEMES_JSON]),
-      )
-      writePrefs(p, transform(current))
-    }
-  }
 
   private fun writePrefs(
     p: androidx.datastore.preferences.core.MutablePreferences,
@@ -149,6 +122,8 @@ class PreferencesRepository(private val context: Context) {
     p[Keys.SHOW_ICON_LABELS] = next.showIconLabels
     p[Keys.SHOW_ICON_SHADOWS] = next.showIconShadows
     p[Keys.ADAPTIVE_ICONS] = next.adaptiveIcons
+    p[Keys.ICON_SOURCE] = next.iconSource
+    p[Keys.HOME_MODE] = next.homeMode.name
     p[Keys.GLASS_STYLE] = next.glassStyle.name
     p[Keys.BLUR_INTENSITY] = next.blurIntensity
     p[Keys.TRANSPARENCY] = next.transparency
@@ -183,6 +158,8 @@ class PreferencesRepository(private val context: Context) {
     root.put("showIconLabels", prefs.showIconLabels)
     root.put("showIconShadows", prefs.showIconShadows)
     root.put("adaptiveIcons", prefs.adaptiveIcons)
+    root.put("iconSource", prefs.iconSource)
+    root.put("homeMode", prefs.homeMode.name)
     root.put("glassStyle", prefs.glassStyle.name)
     root.put("blurIntensity", prefs.blurIntensity.toDouble())
     root.put("transparency", prefs.transparency.toDouble())
@@ -211,6 +188,8 @@ class PreferencesRepository(private val context: Context) {
   fun parseBackupJson(json: String): LauncherPrefs? {
     return runCatching {
       val o = JSONObject(json)
+      // Any other JSON file would otherwise "restore" and reset everything.
+      require(o.has("version") && o.has("activeThemeId"))
       val hiddenSet = buildSet {
         val arr = o.optJSONArray("hiddenPackages") ?: JSONArray()
         for (i in 0 until arr.length()) add(arr.getString(i))
@@ -226,6 +205,8 @@ class PreferencesRepository(private val context: Context) {
         showIconLabels = o.optBoolean("showIconLabels", true),
         showIconShadows = o.optBoolean("showIconShadows", true),
         adaptiveIcons = o.optBoolean("adaptiveIcons", true),
+        iconSource = o.optString("iconSource", IconSource.DEFAULT),
+        homeMode = enumOrDefault(o.optString("homeMode"), HomeMode.DRAWER),
         glassStyle = enumOrDefault(o.optString("glassStyle"), GlassStylePreset.FROSTED),
         blurIntensity = o.optDouble("blurIntensity", 0.72).toFloat().coerceIn(0f, 1f),
         transparency = o.optDouble("transparency", 0.78).toFloat().coerceIn(0.2f, 0.96f),

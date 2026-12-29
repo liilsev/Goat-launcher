@@ -841,7 +841,7 @@ fun LauncherAppTile(
   modifier: Modifier = Modifier,
 ) {
   var bitmap by remember(app.key) { mutableStateOf<Bitmap?>(null) }
-  LaunchedEffect(app.key) {
+  LaunchedEffect(app) {
     bitmap = loadIcon(app)
   }
 
@@ -938,6 +938,7 @@ fun GlassDockIcon(
   sizeDp: Dp = 58.dp,
   shape: Shape = RoundedCornerShape(28),
   testTag: String? = null,
+  icon: Bitmap? = null,
 ) {
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
@@ -962,7 +963,16 @@ fun GlassDockIcon(
       .semantics { this.contentDescription = contentDescription }
       .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
   ) {
-    GoatGlyphArt(glyph, sizeDp)
+    if (icon != null) {
+      Image(
+        bitmap = icon.asImageBitmap(),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize(),
+      )
+    } else {
+      GoatGlyphArt(glyph, sizeDp)
+    }
   }
 }
 

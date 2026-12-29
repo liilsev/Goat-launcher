@@ -43,7 +43,7 @@ jobs:
       - name: Test
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest --tests com.example.ScreenshotTest
+          ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest --tests com.example.ScreenshotTest --tests com.example.LauncherLogicTest
 
       # With the Goat key secrets, new builds install over old ones. Without the secrets a throwaway key is used.
       - name: Prepare the signing key

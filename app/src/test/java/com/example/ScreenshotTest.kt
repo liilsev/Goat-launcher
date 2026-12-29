@@ -16,6 +16,7 @@ import com.example.data.LauncherThemes
 import com.example.model.AppCategory
 import com.example.model.AppEntry
 import com.example.model.GoatGlyph
+import com.example.model.HomeMode
 import com.example.model.LauncherPrefs
 import com.example.model.WeatherSnapshot
 import com.example.ui.components.WallpaperBackdrop
@@ -113,6 +114,37 @@ class ScreenshotTest {
       onUpdateCity = {},
       loadIcon = { icon(it) },
     )
+  }
+
+  @Test
+  fun nodrawer() = shot("nodrawer", 0.04f, 0f) {
+    HomeScreen(
+      apps = apps + apps.map { it.copy(packageName = it.packageName + ".two") },
+      prefs = prefs.copy(homeMode = HomeMode.ALL_ON_HOME),
+      weather = WeatherSnapshot(temperatureC = 22, weatherCode = 2),
+      batteryPercent = 80,
+      searchQuery = "",
+      onSearchQueryChange = {},
+      onSubmitWebSearch = {},
+      onVoiceSearch = {},
+      onLaunchApp = {},
+      onLaunchDialer = {},
+      onLaunchMessages = {},
+      onLaunchCamera = {},
+      onNavigate = {},
+      onPerformGesture = {},
+      onTogglePin = {},
+      onToggleHide = {},
+      onOpenAppInfo = {},
+      onUninstallApp = {},
+      onUpdateCity = {},
+      loadIcon = { icon(it) },
+    )
+  }
+
+  @Test
+  fun icons() = shot("icons", 0.80f, 0.72f) {
+    ThemeManagerScreen(prefs, {}, { _, _, _, _, _, _, _ -> }, {}, {}, {}, startOnIcons = true)
   }
 
   @Test

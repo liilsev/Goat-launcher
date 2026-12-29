@@ -124,7 +124,8 @@ fun LauncherSettingsScreen(
   ) { uri ->
     if (uri != null) {
       val ok = runCatching {
-        context.contentResolver.openOutputStream(uri)?.use { out ->
+        // "wt" empties an existing file first, so no old text is left after the new.
+        context.contentResolver.openOutputStream(uri, "wt")!!.use { out ->
           out.write(onExportBackup().toByteArray(Charsets.UTF_8))
         }
       }.isSuccess

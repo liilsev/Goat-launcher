@@ -10,6 +10,11 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
@@ -23,9 +28,12 @@ import androidx.core.graphics.createBitmap
 import com.example.model.AppCategory
 import com.example.model.AppEntry
 import com.example.model.GoatGlyph
+import com.example.model.IconSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
+import kotlin.math.max
 
 class AppRepository(private val context: Context) {
 
@@ -39,7 +47,9 @@ class AppRepository(private val context: Context) {
   }
 
   private val packageManager: PackageManager = context.packageManager
-  private val iconCache = LruCache<String, Bitmap>(160)
+  private val iconCache = LruCache<String, Bitmap>(400)
+  val iconPacks = IconPacks(context)
+  val themeMods = ThemeMods(File(context.filesDir, "mods"))
 
   suspend fun loadInstalledApps(): List<AppEntry> = withContext(Dispatchers.IO) {
     val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -77,6 +87,7 @@ class AppRepository(private val context: Context) {
           isSystemApp = isSystem,
           sortLetter = sortLetter,
           glyph = if (isSystem) glyphFor(activityInfo.packageName, activityInfo.name) else null,
+          updatedAt = appInfo.sourceDir?.let { File(it).lastModified() } ?: 0L,
         )
       }
       .distinctBy { it.key }
@@ -133,22 +144,81 @@ class AppRepository(private val context: Context) {
   }
 
   suspend fun loadAppIcon(app: AppEntry, sizePx: Int = 144): Bitmap? = withContext(Dispatchers.IO) {
-    val cacheKey = "${app.key}@$sizePx"
+    val cacheKey = "${app.key}@$sizePx#${app.iconTag}#${app.updatedAt}"
     iconCache.get(cacheKey)?.let { return@withContext it }
 
-    val drawable = try {
-      packageManager.getActivityIcon(ComponentName(app.packageName, app.activityName))
-    } catch (_: Exception) {
-      try {
-        packageManager.getApplicationIcon(app.packageName)
+    var bitmap = sourceIcon(app, sizePx) ?: run {
+      val drawable = try {
+        packageManager.getActivityIcon(ComponentName(app.packageName, app.activityName))
       } catch (_: Exception) {
-        return@withContext null
+        try {
+          packageManager.getApplicationIcon(app.packageName)
+        } catch (_: Exception) {
+          return@withContext null
+        }
       }
+      drawableToBitmap(drawable, sizePx)
     }
 
-    val bitmap = drawableToBitmap(drawable, sizePx)
+    if (app.iconTag == IconSource.MONO) {
+      bitmap = recolor(bitmap, null)
+    } else if (app.iconTag.startsWith(IconSource.TINT)) {
+      val tint = app.iconTag.substringAfterLast(':').toLongOrNull()
+      if (tint != null) bitmap = recolor(bitmap, tint.toInt())
+    }
     iconCache.put(cacheKey, bitmap)
     bitmap
+  }
+
+  /** The icon from the chosen pack or mod, if it has one for this app. */
+  private fun sourceIcon(app: AppEntry, sizePx: Int): Bitmap? = runCatching {
+    when {
+      app.iconTag.startsWith(IconSource.PACK) -> iconPacks
+        .drawable(app.iconTag.removePrefix(IconSource.PACK), app.packageName, app.activityName)
+        ?.let { drawableToBitmap(it, sizePx) }
+      app.iconTag.startsWith(IconSource.MOD) -> themeMods
+        .iconFile(app.iconTag.removePrefix(IconSource.MOD), app.packageName)
+        ?.let { decodeScaled(it, sizePx) }
+      else -> null
+    }
+  }.getOrNull()
+
+  private fun decodeScaled(file: File, sizePx: Int): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, bounds)
+    var sample = 1
+    while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= sizePx) sample *= 2
+    val decoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+      ?: return null
+    return Bitmap.createScaledBitmap(decoded, sizePx, sizePx, true)
+  }
+
+  /** Grey icons, optionally washed with the theme's colour. */
+  private fun recolor(source: Bitmap, tint: Int?): Bitmap {
+    val matrix = ColorMatrix().apply { setSaturation(0f) }
+    if (tint != null) {
+      val scale = ColorMatrix()
+      // Lift the tint a little so dark icons stay readable.
+      scale.setScale(
+        0.35f + Color.red(tint) / 255f * 0.75f,
+        0.35f + Color.green(tint) / 255f * 0.75f,
+        0.35f + Color.blue(tint) / 255f * 0.75f,
+        1f,
+      )
+      matrix.postConcat(scale)
+    }
+    val result = createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(matrix) }
+    Canvas(result).drawBitmap(source, 0f, 0f, paint)
+    return result
+  }
+
+  /** The app that opens for this intent, so the dock can wear its pack icon. */
+  fun defaultAppFor(intent: Intent, apps: List<AppEntry>): AppEntry? {
+    val pkg = runCatching {
+      packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+    }.getOrNull() ?: return null
+    return apps.firstOrNull { it.packageName == pkg }
   }
 
   /**

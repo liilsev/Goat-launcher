@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.GoatGlyph
+import com.example.model.HomeMode
 import com.example.model.IconShapeStyle
 import com.example.model.LauncherDestination
 import com.example.model.LauncherPrefs
@@ -102,6 +103,7 @@ fun CustomizeScreen(
   onSetHaptics: (Boolean) -> Unit,
   onNavigate: (LauncherDestination) -> Unit,
   onBack: () -> Unit,
+  onSetHomeMode: (HomeMode) -> Unit = {},
 ) {
   BackHandler(onBack = onBack)
 
@@ -273,6 +275,32 @@ fun CustomizeScreen(
         }
 
         CustomizeTab.LAYOUT -> {
+          item {
+            GlassSurface(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+              cornerRadius = 24.dp,
+              contentPadding = PaddingValues(16.dp),
+            ) {
+              Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Home Style", style = MaterialTheme.typography.bodyLarge, color = FrostWhite)
+                HomeMode.entries.forEach { mode ->
+                  GlassChip(
+                    label = mode.label,
+                    selected = prefs.homeMode == mode,
+                    onClick = { onSetHomeMode(mode) },
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "home_mode_${mode.name.lowercase()}",
+                  )
+                }
+                Text(
+                  text = if (prefs.homeMode == HomeMode.DRAWER) "Swipe up for all your apps."
+                  else "Every app sits on the home pages. Type in the search bar to find one.",
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = FrostSilver,
+                )
+              }
+            }
+          }
           item {
             GlassSurface(
               modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),

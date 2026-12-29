@@ -51,6 +51,20 @@ enum class GestureAction(val label: String) {
   THEME_MANAGER("Theme Manager"),
 }
 
+enum class HomeMode(val label: String) {
+  DRAWER("With app drawer"),
+  ALL_ON_HOME("No drawer"),
+}
+
+/** Where app icons come from. Stored as a short string in the settings. */
+object IconSource {
+  const val DEFAULT = ""
+  const val MONO = "style:mono"
+  const val TINT = "style:tint"
+  const val PACK = "pack:"
+  const val MOD = "mod:"
+}
+
 /** System apps that Goat draws with its own icon. */
 enum class GoatGlyph { PHONE, MESSAGES, CAMERA, SETTINGS, FILES, GALLERY, CONTACTS, APPS }
 
@@ -63,6 +77,8 @@ data class AppEntry(
   val isSystemApp: Boolean,
   val sortLetter: String,
   val glyph: GoatGlyph? = null,
+  val iconTag: String = IconSource.DEFAULT,
+  val updatedAt: Long = 0L,
 ) {
   val key: String get() = "$packageName/$activityName"
 }
@@ -103,6 +119,8 @@ data class LauncherPrefs(
   val showIconLabels: Boolean = true,
   val showIconShadows: Boolean = true,
   val adaptiveIcons: Boolean = true,
+  val iconSource: String = IconSource.DEFAULT,
+  val homeMode: HomeMode = HomeMode.DRAWER,
   val glassStyle: GlassStylePreset = GlassStylePreset.FROSTED,
   val blurIntensity: Float = 0.72f,
   val transparency: Float = 0.78f,

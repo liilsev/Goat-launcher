@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -49,6 +54,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -59,6 +66,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -74,10 +87,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.R
 import com.example.model.AppEntry
 import com.example.model.GestureAction
 import com.example.model.GoatGlyph
+import com.example.model.HomeMode
 import com.example.model.LauncherDestination
 import com.example.model.LauncherPrefs
 import com.example.model.PageTransitionStyle
@@ -90,7 +106,6 @@ import com.example.ui.components.PrismaticSearchOrb
 import com.example.ui.theme.FrostSilver
 import com.example.ui.theme.FrostWhite
 import com.example.ui.theme.LocalGlassConfig
-import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -118,6 +133,9 @@ fun HomeScreen(
   onUninstallApp: (String) -> Unit,
   onUpdateCity: (String) -> Unit,
   loadIcon: suspend (AppEntry) -> Bitmap?,
+  dockIcons: Map<GoatGlyph, Bitmap> = emptyMap(),
+  homeSignal: Int = 0,
+  searchSignal: Int = 0,
 ) {
   val config = LocalGlassConfig.current
   val haptics = LocalHapticFeedback.current
@@ -127,34 +145,51 @@ fun HomeScreen(
   var showHomeQuickMenu by remember { mutableStateOf(false) }
   var dragAccumulator by remember { mutableFloatStateOf(0f) }
 
-  val visibleApps = remember(apps, prefs.hiddenPackages, prefs.pinnedPackages) {
-    val nonHidden = apps.filterNot { it.packageName in prefs.hiddenPackages }
-    if (prefs.pinnedPackages.isNotEmpty()) {
-      val byPkg = nonHidden.associateBy { it.packageName }
-      val pinned = prefs.pinnedPackages.mapNotNull { byPkg[it] }
-      if (pinned.isNotEmpty()) pinned else nonHidden
-    } else {
-      nonHidden
-    }
+  val noDrawer = prefs.homeMode == HomeMode.ALL_ON_HOME
+  val visibleApps = remember(apps, prefs.hiddenPackages, prefs.pinnedPackages, noDrawer, searchQuery) {
+    homeApps(apps, prefs.hiddenPackages, prefs.pinnedPackages, noDrawer, searchQuery)
   }
 
   val columns = prefs.homeColumns
-  val rowsPerPage = 2
+  // Without a drawer the grid fills the screen, so the row count comes from the space left.
+  var fittingRows by remember { mutableIntStateOf(4) }
+  val rowsPerPage = if (noDrawer) fittingRows else 2
   val itemsPerPage = columns * rowsPerPage
   val pages = remember(visibleApps, itemsPerPage) {
-    if (visibleApps.isEmpty()) listOf(emptyList())
-    else visibleApps.chunked(itemsPerPage).take(4)
+    if (visibleApps.isEmpty()) listOf(emptyList()) else visibleApps.chunked(itemsPerPage)
   }
   val pagerState = rememberPagerState(pageCount = { pages.size })
+  val rowHeight = (63f * prefs.iconSizeScale).coerceIn(46f, 76f) + if (prefs.showIconLabels) 36f else 18f
+
+  // Back does nothing on a home screen apart from clearing a search.
+  BackHandler { onSearchQueryChange("") }
+
+  var seenHomeSignal by remember { mutableIntStateOf(homeSignal) }
+  LaunchedEffect(homeSignal) {
+    if (homeSignal != seenHomeSignal) {
+      seenHomeSignal = homeSignal
+      pagerState.animateScrollToPage(0)
+    }
+  }
+  LaunchedEffect(searchQuery) { if (noDrawer && searchQuery.isNotEmpty()) pagerState.scrollToPage(0) }
+
+  val searchFocus = remember { FocusRequester() }
+  var seenSearchSignal by remember { mutableIntStateOf(searchSignal) }
+  LaunchedEffect(searchSignal) {
+    if (searchSignal != seenSearchSignal) {
+      seenSearchSignal = searchSignal
+      runCatching { searchFocus.requestFocus() }
+    }
+  }
 
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .pointerInput(prefs.swipeDownAction, prefs.hapticsEnabled) {
+      .pointerInput(prefs.swipeDownAction, prefs.hapticsEnabled, noDrawer) {
         detectVerticalDragGestures(
           onDragStart = { dragAccumulator = 0f },
           onDragEnd = {
-            if (dragAccumulator < -110f) {
+            if (dragAccumulator < -110f && !noDrawer) {
               if (prefs.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
               onNavigate(LauncherDestination.AppDrawer)
             } else if (dragAccumulator > 130f) {
@@ -216,7 +251,7 @@ fun HomeScreen(
       }
 
       // Open wallpaper breathing zone showing aurora mountains & blossom tree
-      Spacer(modifier = Modifier.weight(1f))
+      if (noDrawer) Spacer(modifier = Modifier.height(14.dp)) else Spacer(modifier = Modifier.weight(1f))
 
       // Glossy Liquid-Glass Search Capsule
       if (prefs.showSearchBar) {
@@ -231,6 +266,7 @@ fun HomeScreen(
               onNavigate(LauncherDestination.AppDrawer)
             }
           },
+          focusRequester = searchFocus,
           onVoiceSearch = onVoiceSearch,
           onOpenQuickSettings = { showHomeQuickMenu = true },
         )
@@ -238,10 +274,22 @@ fun HomeScreen(
       }
 
       // Paged Liquid-Glass App Grid Container
+      val density = LocalDensity.current
       GlassSurface(
         modifier = Modifier
           .fillMaxWidth()
-          .height(if (prefs.showIconLabels) 244.dp else 200.dp)
+          .then(
+            if (noDrawer) {
+              Modifier
+                .weight(1f)
+                .onSizeChanged { size ->
+                  val inner = with(density) { size.height.toDp().value } - 28f
+                  fittingRows = (inner / rowHeight).toInt().coerceIn(1, 7)
+                }
+            } else {
+              Modifier.height(if (prefs.showIconLabels) 244.dp else 200.dp)
+            }
+          )
           .background(Color(0x59120E4A), RoundedCornerShape((config.cornerRadiusDp + 10f).coerceAtMost(32f).dp)),
         cornerRadius = (config.cornerRadiusDp + 10f).coerceAtMost(32f).dp,
         alphaMultiplier = 0.92f,
@@ -251,7 +299,7 @@ fun HomeScreen(
           state = pagerState,
           modifier = Modifier.fillMaxSize(),
         ) { pageIndex ->
-          val pageItems = pages[pageIndex]
+          val pageItems = pages.getOrElse(pageIndex) { emptyList() }
           val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction).absoluteValue
           val transitionModifier = when (prefs.pageTransition) {
             PageTransitionStyle.SLIDE -> Modifier
@@ -280,7 +328,12 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                  text = "Swipe up to open App Drawer",
+                  text = when {
+                    !noDrawer -> "Swipe up to open App Drawer"
+                    searchQuery.isNotBlank() -> "No app with that name. Search the web with the keyboard."
+                    else -> "No apps to show"
+                  },
+                  textAlign = TextAlign.Center,
                   style = MaterialTheme.typography.bodyMedium,
                   color = FrostSilver,
                 )
@@ -335,9 +388,10 @@ fun HomeScreen(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        val dotCount = pages.size.coerceAtLeast(1)
+        // Many pages: smaller dots so they all stay on screen.
+        val dotCount = pages.size.coerceIn(1, 20)
         repeat(dotCount) { index ->
-          val selected = pagerState.currentPage == index
+          val selected = pagerState.currentPage * dotCount / pages.size.coerceAtLeast(1) == index
           Box(
             modifier = Modifier
               .size(if (selected) 8.dp else 7.dp)
@@ -368,33 +422,38 @@ fun HomeScreen(
         ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = if (noDrawer) Arrangement.SpaceEvenly else Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
             GlassDockIcon(
               glyph = GoatGlyph.PHONE,
+              icon = dockIcons[GoatGlyph.PHONE],
               contentDescription = stringResource(R.string.cd_phone),
               onClick = onLaunchDialer,
               testTag = "dock_phone_button",
             )
             GlassDockIcon(
               glyph = GoatGlyph.MESSAGES,
+              icon = dockIcons[GoatGlyph.MESSAGES],
               contentDescription = stringResource(R.string.cd_messages),
               onClick = onLaunchMessages,
               testTag = "dock_messages_button",
             )
             GlassDockIcon(
               glyph = GoatGlyph.CAMERA,
+              icon = dockIcons[GoatGlyph.CAMERA],
               contentDescription = stringResource(R.string.cd_camera),
               onClick = onLaunchCamera,
               testTag = "dock_camera_button",
             )
-            GlassDockIcon(
-              glyph = GoatGlyph.APPS,
-              contentDescription = stringResource(R.string.cd_app_drawer),
-              onClick = { onNavigate(LauncherDestination.AppDrawer) },
-              testTag = "dock_drawer_button",
-            )
+            if (!noDrawer) {
+              GlassDockIcon(
+                glyph = GoatGlyph.APPS,
+                contentDescription = stringResource(R.string.cd_app_drawer),
+                onClick = { onNavigate(LauncherDestination.AppDrawer) },
+                testTag = "dock_drawer_button",
+              )
+            }
           }
         }
       }
@@ -407,6 +466,7 @@ fun HomeScreen(
     AppActionDialog(
       app = app,
       isPinned = app.packageName in prefs.pinnedPackages,
+      pinLabel = if (noDrawer) "Move to Front" else null,
       onDismiss = { selectedAppForMenu = null },
       onTogglePin = {
         onTogglePin(app.packageName)
@@ -467,12 +527,24 @@ private fun ClockGlassCard(
   modifier: Modifier = Modifier,
 ) {
   var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
-  LaunchedEffect(Unit) {
-    while (true) {
-      nowMillis = System.currentTimeMillis()
-      val remainingMs = 60_000L - (nowMillis % 60_000L)
-      delay(remainingMs.coerceAtLeast(1_000L))
+  val context = LocalContext.current
+  DisposableEffect(context) {
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(received: Context?, intent: Intent?) {
+        nowMillis = System.currentTimeMillis()
+      }
     }
+    val filter = IntentFilter().apply {
+      addAction(Intent.ACTION_TIME_TICK)
+      addAction(Intent.ACTION_TIME_CHANGED)
+      addAction(Intent.ACTION_TIMEZONE_CHANGED)
+    }
+    ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    onDispose { context.unregisterReceiver(receiver) }
+  }
+  LifecycleResumeEffect(Unit) {
+    nowMillis = System.currentTimeMillis()
+    onPauseOrDispose {}
   }
   val timePattern = if (use24Hour) "HH:mm" else "h:mm"
   val timeText = remember(nowMillis, timePattern) {
@@ -588,6 +660,7 @@ private fun HomeSearchBar(
   onSubmit: (String) -> Unit,
   onVoiceSearch: () -> Unit,
   onOpenQuickSettings: () -> Unit,
+  focusRequester: FocusRequester,
 ) {
   val config = LocalGlassConfig.current
   GlassSurface(
@@ -629,6 +702,7 @@ private fun HomeSearchBar(
           keyboardActions = KeyboardActions(onSearch = { onSubmit(query) }),
           modifier = Modifier
             .fillMaxWidth()
+            .focusRequester(focusRequester)
             .testTag("home_search_input"),
         )
       }
@@ -667,6 +741,7 @@ fun AppActionDialog(
   onHide: () -> Unit,
   onAppInfo: () -> Unit,
   onUninstall: () -> Unit,
+  pinLabel: String? = null,
 ) {
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -678,7 +753,11 @@ fun AppActionDialog(
       Column {
         DialogActionRow(
           icon = Icons.Rounded.PushPin,
-          label = if (isPinned) "Remove from Home" else "Pin to Home",
+          label = when {
+            pinLabel != null -> if (isPinned) "Stop Keeping in Front" else pinLabel
+            isPinned -> "Remove from Home"
+            else -> "Pin to Home"
+          },
           onClick = onTogglePin,
         )
         DialogActionRow(
@@ -796,4 +875,24 @@ private fun WeatherCityDialog(
       }
     },
   )
+}
+
+/**
+ * What the home pages show. With a drawer: the pinned apps, or everything when
+ * nothing is pinned. Without one: every app, pinned ones first, narrowed by search.
+ */
+internal fun homeApps(
+  apps: List<AppEntry>,
+  hidden: Set<String>,
+  pinned: List<String>,
+  noDrawer: Boolean,
+  query: String,
+): List<AppEntry> {
+  val shown = apps.filterNot { it.packageName in hidden }
+  val byPackage = shown.groupBy { it.packageName }
+  val front = pinned.flatMap { byPackage[it].orEmpty() }
+  if (!noDrawer) return front.ifEmpty { shown }
+  val all = front + shown.filterNot { it.packageName in pinned }
+  val wanted = query.trim()
+  return if (wanted.isEmpty()) all else all.filter { it.label.contains(wanted, ignoreCase = true) }
 }

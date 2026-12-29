@@ -111,6 +111,10 @@ private fun GoatLauncherApp(viewModel: LauncherViewModel) {
   val backStack by viewModel.backStack.collectAsStateWithLifecycle()
   val allApps by viewModel.allApps.collectAsStateWithLifecycle()
   val drawerQuery by viewModel.drawerQuery.collectAsStateWithLifecycle()
+  val iconPacks by viewModel.iconPacks.collectAsStateWithLifecycle()
+  val dockIcons by viewModel.dockIcons.collectAsStateWithLifecycle()
+  val homeSignal by viewModel.homeSignal.collectAsStateWithLifecycle()
+  val searchSignal by viewModel.searchSignal.collectAsStateWithLifecycle()
   val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
   val homeSearchQuery by viewModel.homeSearchQuery.collectAsStateWithLifecycle()
   val weather by viewModel.weather.collectAsStateWithLifecycle()
@@ -182,6 +186,9 @@ private fun GoatLauncherApp(viewModel: LauncherViewModel) {
             onUninstallApp = { pkg -> viewModel.appRepository.requestUninstall(pkg) },
             onUpdateCity = viewModel::setWeatherCity,
             loadIcon = { app -> viewModel.loadIcon(app) },
+            dockIcons = dockIcons,
+            homeSignal = homeSignal,
+            searchSignal = searchSignal,
           )
 
           LauncherDestination.AppDrawer -> AppDrawerScreen(
@@ -209,6 +216,9 @@ private fun GoatLauncherApp(viewModel: LauncherViewModel) {
             onDeleteCustomTheme = viewModel::deleteCustomTheme,
             onPickStandaloneWallpaper = viewModel::setCustomWallpaper,
             onBack = { viewModel.navigateBack() },
+            iconPacks = iconPacks,
+            onSelectIcons = viewModel::selectIcons,
+            onImportMod = viewModel::installMod,
           )
 
           LauncherDestination.Customize -> CustomizeScreen(
@@ -230,6 +240,7 @@ private fun GoatLauncherApp(viewModel: LauncherViewModel) {
             onSetShowRecents = viewModel::setShowRecentlyUsed,
             onSetTransition = viewModel::setPageTransition,
             onSetHaptics = viewModel::setHapticsEnabled,
+            onSetHomeMode = viewModel::setHomeMode,
             onNavigate = viewModel::navigateTo,
             onBack = { viewModel.navigateBack() },
           )
