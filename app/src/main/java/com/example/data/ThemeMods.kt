@@ -1,19 +1,28 @@
 package com.example.data
 
+import com.example.model.GlassStylePreset
+import com.example.model.IconShapeStyle
+import com.example.model.IconSource
+import com.example.model.LauncherPrefs
 import com.example.model.LauncherTheme
 import com.example.model.ThemeCategory
+import com.example.model.ThemeStyle
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.UUID
+import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 data class InstalledMod(val theme: LauncherTheme, val iconCount: Int)
 
 /**
- * Goat theme mods: a zip with theme.json, an optional wallpaper and optional
- * icons named after app packages (icons/com.example.app.png).
+ * Goat theme files (.goat): a zip with theme.json (name, colours, style), an
+ * optional wallpaper and optional icons named after app packages
+ * (icons/com.example.app.png).
  */
 class ThemeMods(private val root: File) {
 
@@ -44,6 +53,7 @@ class ThemeMods(private val root: File) {
         bgMidArgb = color(json, "backgroundMiddle", 0xFF1F1147),
         bgEndArgb = color(json, "backgroundEnd", 0xFF091A2E),
         isBuiltIn = false,
+        style = json.optJSONObject("style")?.let(::styleFromJson),
       )
       return InstalledMod(theme, icons)
     } catch (e: Exception) {
@@ -52,6 +62,42 @@ class ThemeMods(private val root: File) {
       throw IOException("This mod could not be read")
     }
   }
+
+  /** Writes a .goat file. [modIconsFrom] is the installed theme whose icons come along. */
+  fun export(
+    out: OutputStream,
+    theme: LauncherTheme,
+    style: ThemeStyle,
+    wallpaper: InputStream?,
+    modIconsFrom: String?,
+  ) {
+    ZipOutputStream(out).use { zip ->
+      fun add(name: String, data: InputStream) {
+        zip.putNextEntry(ZipEntry(name))
+        data.copyTo(zip)
+        zip.closeEntry()
+      }
+      val json = JSONObject()
+        .put("format", 1)
+        .put("name", theme.name)
+        .put("author", theme.subtitle)
+        .put("accentPrimary", hex(theme.accentPrimaryArgb))
+        .put("accentSecondary", hex(theme.accentSecondaryArgb))
+        .put("backgroundStart", hex(theme.bgStartArgb))
+        .put("backgroundMiddle", hex(theme.bgMidArgb))
+        .put("backgroundEnd", hex(theme.bgEndArgb))
+        .put("style", styleToJson(style))
+      add("theme.json", json.toString(2).byteInputStream())
+      if (wallpaper != null) add("wallpaper.jpg", wallpaper)
+      if (modIconsFrom != null) {
+        File(root, "$modIconsFrom/icons").listFiles()?.forEach { icon ->
+          icon.inputStream().use { add("icons/${icon.name}", it) }
+        }
+      }
+    }
+  }
+
+  private fun hex(argb: Long): String = "#%06X".format(argb and 0xFFFFFF)
 
   fun iconFile(modId: String, packageName: String): File? =
     listOf("png", "webp", "jpg")
@@ -104,4 +150,84 @@ class ThemeMods(private val root: File) {
     const val MAX_FILES = 800
     const val MAX_BYTES = 60L * 1024 * 1024
   }
+}
+
+fun styleToJson(style: ThemeStyle): JSONObject = JSONObject().apply {
+  putOpt("glass", style.glass?.name)
+  putOpt("blur", style.blur?.toDouble())
+  putOpt("transparency", style.transparency?.toDouble())
+  putOpt("cornerRadius", style.cornerRadius?.toDouble())
+  putOpt("iconShape", style.iconShape?.name)
+  putOpt("iconSize", style.iconSize?.toDouble())
+  putOpt("labels", style.labels)
+  putOpt("shadows", style.shadows)
+  putOpt("icons", style.icons)
+}
+
+fun styleFromJson(json: JSONObject): ThemeStyle {
+  fun number(key: String, min: Float, max: Float): Float? =
+    json.optDouble(key).takeUnless { it.isNaN() }?.toFloat()?.coerceIn(min, max)
+  fun flag(key: String): Boolean? = if (json.has(key)) json.optBoolean(key) else null
+  return ThemeStyle(
+    glass = GlassStylePreset.entries.firstOrNull { it.name.equals(json.optString("glass"), true) },
+    blur = number("blur", 0f, 1f),
+    transparency = number("transparency", 0.2f, 0.96f),
+    cornerRadius = number("cornerRadius", 4f, 32f),
+    iconShape = IconShapeStyle.entries.firstOrNull { it.name.equals(json.optString("iconShape"), true) },
+    iconSize = number("iconSize", 0.8f, 1.3f),
+    labels = flag("labels"),
+    shadows = flag("shadows"),
+    icons = json.optString("icons").takeIf { it in setOf("glass", "original", "mono", "tint") },
+  )
+}
+
+/** The current settings as a theme's style. */
+fun LauncherPrefs.themeStyle() = ThemeStyle(
+  glass = glassStyle,
+  blur = blurIntensity,
+  transparency = transparency,
+  cornerRadius = cornerRadiusDp,
+  iconShape = iconShape,
+  iconSize = iconSizeScale,
+  labels = showIconLabels,
+  shadows = showIconShadows,
+  icons = when {
+    iconSource == IconSource.MONO -> "mono"
+    iconSource == IconSource.TINT -> "tint"
+    adaptiveIcons -> "glass"
+    else -> "original"
+  },
+)
+
+/** The settings after applying a theme. [hasIcons] says the theme brings its own icons. */
+fun LauncherPrefs.withTheme(themeId: String, hasIcons: Boolean): LauncherPrefs {
+  val style = LauncherThemes.findById(themeId, customThemes).style
+  var next = copy(activeThemeId = themeId, customWallpaperUri = null)
+  // A theme's own icons leave with it.
+  if (next.iconSource.startsWith(IconSource.MOD)) {
+    next = next.copy(iconSource = IconSource.DEFAULT, adaptiveIcons = true)
+  }
+  if (style != null) {
+    next = next.copy(
+      glassStyle = style.glass ?: next.glassStyle,
+      blurIntensity = style.blur ?: next.blurIntensity,
+      transparency = style.transparency ?: next.transparency,
+      cornerRadiusDp = style.cornerRadius ?: next.cornerRadiusDp,
+      iconShape = style.iconShape ?: next.iconShape,
+      iconSizeScale = style.iconSize ?: next.iconSizeScale,
+      showIconLabels = style.labels ?: next.showIconLabels,
+      showIconShadows = style.shadows ?: next.showIconShadows,
+    )
+    next = when (style.icons) {
+      "glass" -> next.copy(iconSource = IconSource.DEFAULT, adaptiveIcons = true)
+      "original" -> next.copy(iconSource = IconSource.DEFAULT, adaptiveIcons = false)
+      "mono" -> next.copy(iconSource = IconSource.MONO, adaptiveIcons = true)
+      "tint" -> next.copy(iconSource = IconSource.TINT, adaptiveIcons = true)
+      else -> next
+    }
+  }
+  if (hasIcons) {
+    next = next.copy(iconSource = IconSource.MOD + themeId, adaptiveIcons = style?.icons == "glass")
+  }
+  return next
 }

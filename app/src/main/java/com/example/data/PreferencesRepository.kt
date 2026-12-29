@@ -260,6 +260,7 @@ class PreferencesRepository(private val context: Context) {
       o.put("bgStartArgb", t.bgStartArgb)
       o.put("bgMidArgb", t.bgMidArgb)
       o.put("bgEndArgb", t.bgEndArgb)
+      t.style?.let { o.put("style", styleToJson(it)) }
       arr.put(o)
     }
     return arr.toString()
@@ -286,6 +287,7 @@ class PreferencesRepository(private val context: Context) {
               bgMidArgb = o.getLong("bgMidArgb"),
               bgEndArgb = o.getLong("bgEndArgb"),
               isBuiltIn = false,
+              style = o.optJSONObject("style")?.let(::styleFromJson),
             )
           )
         }

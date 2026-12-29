@@ -12,6 +12,9 @@ import com.example.data.IconPackInfo
 import com.example.data.LauncherThemes
 import com.example.data.PreferencesRepository
 import com.example.data.WeatherService
+import com.example.data.installThemeFile
+import com.example.data.themeStyle
+import com.example.data.withTheme
 import com.example.model.AppCategory
 import com.example.model.AppEntry
 import com.example.model.GestureAction
@@ -278,14 +281,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       var name = ""
       prefsRepository.update { current ->
         name = LauncherThemes.findById(themeId, current.customThemes).name
-        val next = current.copy(activeThemeId = themeId, customWallpaperUri = null)
-        when {
-          hasIcons -> next.copy(iconSource = IconSource.MOD + themeId, adaptiveIcons = false)
-          // A mod's icons belong to its theme, so they leave with it.
-          current.iconSource.startsWith(IconSource.MOD) ->
-            next.copy(iconSource = IconSource.DEFAULT, adaptiveIcons = true)
-          else -> next
-        }
+        current.withTheme(themeId, hasIcons)
       }
       showMessage("$name applied")
     }
@@ -304,20 +300,39 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
   fun installMod(uri: Uri) {
     viewModelScope.launch {
-      val result = withContext(Dispatchers.IO) {
+      runCatching { installThemeFile(getApplication(), appRepository.themeMods, prefsRepository, uri) }
+        .onSuccess { showMessage("$it applied") }
+        .onFailure { showMessage((it as? IOException)?.message ?: "Could not add this theme") }
+    }
+  }
+
+  /** Saves the current look as a .goat file. */
+  fun exportTheme(uri: Uri) {
+    viewModelScope.launch {
+      val now = prefs.value
+      val ok = withContext(Dispatchers.IO) {
         runCatching {
-          val input = getApplication<Application>().contentResolver.openInputStream(uri)
-            ?: throw IOException("Could not open the file")
-          input.use { appRepository.themeMods.install(it) }
-        }
+          val app = getApplication<Application>()
+          val theme = LauncherThemes.findById(now.activeThemeId, now.customThemes)
+          val picture = now.customWallpaperUri ?: theme.customWallpaperUri
+          val wallpaper = when {
+            picture != null -> app.contentResolver.openInputStream(Uri.parse(picture))
+            else -> theme.wallpaperRes?.let { app.resources.openRawResource(it) }
+          }
+          wallpaper.use {
+            app.contentResolver.openOutputStream(uri, "wt")!!.use { out ->
+              appRepository.themeMods.export(
+                out,
+                theme,
+                now.themeStyle(),
+                wallpaper,
+                now.iconSource.takeIf { s -> s.startsWith(IconSource.MOD) }?.removePrefix(IconSource.MOD),
+              )
+            }
+          }
+        }.isSuccess
       }
-      val mod = result.getOrNull()
-      if (mod == null) {
-        showMessage((result.exceptionOrNull() as? IOException)?.message ?: "Could not install mod")
-        return@launch
-      }
-      prefsRepository.update { it.copy(customThemes = listOf(mod.theme) + it.customThemes) }
-      applyTheme(mod.theme.id)
+      showMessage(if (ok) "Theme file saved" else "Could not save the theme file")
     }
   }
 

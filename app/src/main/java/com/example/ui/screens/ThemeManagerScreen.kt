@@ -104,11 +104,16 @@ fun ThemeManagerScreen(
   onSelectIcons: (String) -> Unit = {},
   onImportMod: (Uri) -> Unit = {},
   startOnIcons: Boolean = false,
+  onExportTheme: (Uri) -> Unit = {},
 ) {
   BackHandler(onBack = onBack)
 
   var selectedTab by remember { mutableStateOf(ThemeCategory.FEATURED) }
   var iconsTab by remember { mutableStateOf(startOnIcons) }
+  val themeSaver = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+    onResult = { uri -> if (uri != null) onExportTheme(uri) },
+  )
   val modPicker = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.OpenDocument(),
     onResult = { uri -> if (uri != null) onImportMod(uri) },
@@ -241,6 +246,20 @@ fun ThemeManagerScreen(
         }
       }
 
+      if (!iconsTab && selectedTab == ThemeCategory.CUSTOM) {
+        item {
+          IconChoiceRow(
+            title = "Save my look",
+            subtitle = "Wallpaper, colours and style as a .goat file",
+            selected = false,
+            onClick = {
+              val name = LauncherThemes.findById(prefs.activeThemeId, prefs.customThemes).name
+              themeSaver.launch("$name.goat")
+            },
+          )
+        }
+      }
+
       if (iconsTab) {
         // Already listed above.
       } else if (themesToShow.isEmpty() && selectedTab == ThemeCategory.CUSTOM) {
@@ -320,10 +339,11 @@ fun ThemeManagerScreen(
         modifier = Modifier.weight(1f).testTag("create_theme_button"),
       )
       ActionPill(
-        label = "Add Mod",
+        label = "Open .goat",
         icon = Icons.Rounded.Extension,
         onClick = {
-          modPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+          // Phones don't know the .goat type, so every file is offered and checked on open.
+          modPicker.launch(arrayOf("*/*"))
         },
         modifier = Modifier.weight(1f).testTag("import_mod_button"),
       )

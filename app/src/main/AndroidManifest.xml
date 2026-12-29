@@ -76,6 +76,23 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Opening a .goat theme from a file manager or a chat app. -->
+        <activity
+            android:name=".ImportThemeActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/add_to_goat"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+            </intent-filter>
+        </activity>
+
     </application>
 
 </manifest>

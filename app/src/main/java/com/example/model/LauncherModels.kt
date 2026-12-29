@@ -83,6 +83,21 @@ data class AppEntry(
   val key: String get() = "$packageName/$activityName"
 }
 
+/** The look a theme file carries besides colours and pictures. Null means "leave as it is". */
+@Immutable
+data class ThemeStyle(
+  val glass: GlassStylePreset? = null,
+  val blur: Float? = null,
+  val transparency: Float? = null,
+  val cornerRadius: Float? = null,
+  val iconShape: IconShapeStyle? = null,
+  val iconSize: Float? = null,
+  val labels: Boolean? = null,
+  val shadows: Boolean? = null,
+  /** "glass", "original", "mono" or "tint". */
+  val icons: String? = null,
+)
+
 @Immutable
 data class LauncherTheme(
   val id: String,
@@ -98,6 +113,7 @@ data class LauncherTheme(
   val bgEndArgb: Long,
   val isFeaturedHero: Boolean = false,
   val isBuiltIn: Boolean = true,
+  val style: ThemeStyle? = null,
 )
 
 @Immutable

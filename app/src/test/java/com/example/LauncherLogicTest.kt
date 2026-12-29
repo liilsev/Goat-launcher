@@ -5,6 +5,10 @@ import android.content.Context
 import com.example.data.IconPacks
 import com.example.data.PreferencesRepository
 import com.example.data.ThemeMods
+import com.example.data.themeStyle
+import com.example.data.withTheme
+import com.example.model.GlassStylePreset
+import com.example.model.IconShapeStyle
 import com.example.model.AppCategory
 import com.example.model.AppEntry
 import com.example.model.HomeMode
@@ -125,5 +129,29 @@ class LauncherLogicTest {
     assertEquals(HomeMode.ALL_ON_HOME, back.homeMode)
     assertEquals(IconSource.MONO, back.iconSource)
     assertNull(repo.parseBackupJson("""{"hello":1}"""))
+  }
+
+  @Test
+  fun savedThemeFileOpensWithTheSameLook() {
+    val root = modFolder()
+    val mods = ThemeMods(root)
+    val first = mods.install(zip("theme.json" to """{"name":"Sunset"}""", "icons/com.a.png" to "i")).theme
+    val style = LauncherPrefs(glassStyle = GlassStylePreset.CRYSTAL, iconShape = IconShapeStyle.CIRCLE).themeStyle()
+    val out = ByteArrayOutputStream()
+    mods.export(out, first, style, "w".byteInputStream(), first.id)
+
+    val second = mods.install(ByteArrayInputStream(out.toByteArray()))
+    assertEquals("Sunset", second.theme.name)
+    assertEquals(first.accentPrimaryArgb, second.theme.accentPrimaryArgb)
+    assertEquals(style, second.theme.style)
+    assertEquals(1, second.iconCount)
+
+    val applied = LauncherPrefs(customThemes = listOf(second.theme)).withTheme(second.theme.id, true)
+    assertEquals(GlassStylePreset.CRYSTAL, applied.glassStyle)
+    assertEquals(IconShapeStyle.CIRCLE, applied.iconShape)
+    assertEquals(IconSource.MOD + second.theme.id, applied.iconSource)
+    assertTrue(applied.adaptiveIcons)
+    // Its icons leave with it when another theme is chosen.
+    assertEquals(IconSource.DEFAULT, applied.withTheme("aurora_dream", false).iconSource)
   }
 }

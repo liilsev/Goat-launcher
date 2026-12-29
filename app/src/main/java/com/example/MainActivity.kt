@@ -219,6 +219,7 @@ private fun GoatLauncherApp(viewModel: LauncherViewModel) {
             iconPacks = iconPacks,
             onSelectIcons = viewModel::selectIcons,
             onImportMod = viewModel::installMod,
+            onExportTheme = viewModel::exportTheme,
           )
 
           LauncherDestination.Customize -> CustomizeScreen(
