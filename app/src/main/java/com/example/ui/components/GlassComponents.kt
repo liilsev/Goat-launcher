@@ -188,7 +188,7 @@ fun WallpaperBackdrop(
     val effectiveDim = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
       (dimFraction + blurFraction * 0.44f).coerceIn(0f, 0.72f)
     } else {
-      dimFraction.coerceIn(0f, 0.52f)
+      dimFraction.coerceIn(0f, 0.90f)
     }
     if (effectiveDim > 0.01f) {
       Box(
@@ -197,9 +197,9 @@ fun WallpaperBackdrop(
           .background(
             Brush.verticalGradient(
               colors = listOf(
-                Color(theme.bgStartArgb).copy(alpha = (effectiveDim * 0.78f).coerceIn(0f, 0.72f)),
-                Color(theme.bgMidArgb).copy(alpha = (effectiveDim * 0.55f).coerceIn(0f, 0.65f)),
-                Color.Black.copy(alpha = (effectiveDim * 0.92f).coerceIn(0f, 0.78f)),
+                Color(theme.bgStartArgb).copy(alpha = effectiveDim),
+                Color(theme.bgMidArgb).copy(alpha = effectiveDim * 0.88f),
+                Color(theme.bgEndArgb).copy(alpha = effectiveDim),
               )
             )
           )
@@ -855,7 +855,7 @@ fun LauncherAppTile(
 
   val config = LocalGlassConfig.current
   val shape = remember(iconShapeStyle) { iconShapeFor(iconShapeStyle) }
-  val baseIconDp = (58f * iconScale).coerceIn(44f, 70f).dp
+  val baseIconDp = (63f * iconScale).coerceIn(46f, 76f).dp
 
   Column(
     modifier = modifier

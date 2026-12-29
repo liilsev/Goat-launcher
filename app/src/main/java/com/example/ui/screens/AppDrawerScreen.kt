@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -219,18 +218,6 @@ fun AppDrawerScreen(
             }
           }
         }
-        Spacer(modifier = Modifier.width(6.dp))
-        IconButton(
-          onClick = { onNavigate(LauncherDestination.Settings) },
-          modifier = Modifier.testTag("drawer_settings_button"),
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.Settings,
-            contentDescription = stringResource(R.string.cd_settings),
-            tint = FrostWhite,
-            modifier = Modifier.size(24.dp),
-          )
-        }
       }
 
       Spacer(modifier = Modifier.height(12.dp))
@@ -298,7 +285,7 @@ fun AppDrawerScreen(
               top = 6.dp,
               bottom = 12.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
               .fillMaxSize()

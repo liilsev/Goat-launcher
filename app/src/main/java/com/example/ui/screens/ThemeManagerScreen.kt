@@ -33,7 +33,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -71,6 +71,7 @@ import com.example.data.LauncherThemes
 import com.example.model.LauncherPrefs
 import com.example.model.LauncherTheme
 import com.example.model.ThemeCategory
+import com.example.ui.components.GoatCrown
 import com.example.ui.components.GlassChip
 import com.example.ui.components.GlassHeaderBar
 import com.example.ui.components.GlassSurface
@@ -137,7 +138,7 @@ fun ThemeManagerScreen(
           modifier = Modifier.testTag("pick_wallpaper_button"),
         ) {
           Icon(
-            imageVector = Icons.Rounded.WorkspacePremium,
+            imageVector = GoatCrown,
             contentDescription = "Pick custom wallpaper",
             tint = SolarGold,
             modifier = Modifier.size(26.dp),
@@ -157,7 +158,7 @@ fun ThemeManagerScreen(
         GlassChip(
           label = category.label,
           selected = selectedTab == category,
-          leadingIcon = if (category == ThemeCategory.FEATURED) Icons.Rounded.WorkspacePremium else null,
+          leadingIcon = if (category == ThemeCategory.FEATURED) GoatCrown else null,
           leadingTint = if (category == ThemeCategory.FEATURED) SolarGold else null,
           onClick = { selectedTab = category },
           modifier = Modifier.weight(1f),
@@ -347,7 +348,7 @@ private fun FeaturedThemeHeroCard(
     )
 
     Icon(
-      imageVector = Icons.Rounded.WorkspacePremium,
+      imageVector = GoatCrown,
       contentDescription = stringResource(R.string.cd_theme_badge),
       tint = SolarGold,
       modifier = Modifier
@@ -440,6 +441,8 @@ private fun ThemeGridCard(
           placeholder = previewPainter,
           error = previewPainter,
           contentScale = ContentScale.Crop,
+          // The wallpapers keep their light in the lower half.
+          alignment = BiasAlignment(0f, 0.3f),
           modifier = Modifier.fillMaxSize(),
         )
       }
@@ -451,7 +454,7 @@ private fun ThemeGridCard(
         .fillMaxSize()
         .background(
           Brush.verticalGradient(
-            listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f))
+            listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.60f))
           )
         )
     )

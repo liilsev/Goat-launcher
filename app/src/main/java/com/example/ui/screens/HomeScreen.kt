@@ -241,7 +241,8 @@ fun HomeScreen(
       GlassSurface(
         modifier = Modifier
           .fillMaxWidth()
-          .height(if (prefs.showIconLabels) 222.dp else 184.dp),
+          .height(if (prefs.showIconLabels) 244.dp else 200.dp)
+          .background(Color(0x59120E4A), RoundedCornerShape((config.cornerRadiusDp + 10f).coerceAtMost(32f).dp)),
         cornerRadius = (config.cornerRadiusDp + 10f).coerceAtMost(32f).dp,
         alphaMultiplier = 0.92f,
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 14.dp),
@@ -357,7 +358,9 @@ fun HomeScreen(
       // Floating Luminous Liquid-Glass Dock
       if (prefs.showDock) {
         GlassSurface(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0x66120E4A), RoundedCornerShape(32.dp)),
           shape = RoundedCornerShape(32.dp),
           strongGlow = true,
           alphaMultiplier = 0.88f,
@@ -494,8 +497,8 @@ private fun ClockGlassCard(
       Text(
         text = timeText,
         style = MaterialTheme.typography.displayLarge.copy(
-          fontSize = 58.sp,
-          lineHeight = 60.sp,
+          fontSize = 74.sp,
+          lineHeight = 76.sp,
           fontWeight = FontWeight.Light,
         ),
         color = FrostWhite,
@@ -591,6 +594,7 @@ private fun HomeSearchBar(
     modifier = Modifier
       .fillMaxWidth()
       .height(54.dp)
+      .background(Color(0xA6120E4A), RoundedCornerShape(50))
       .testTag("home_search_bar"),
     shape = RoundedCornerShape(50),
     highlightAccent = true,

@@ -116,7 +116,7 @@ class ScreenshotTest {
   }
 
   @Test
-  fun drawer() = shot("drawer", 0.36f, 0.72f) {
+  fun drawer() = shot("drawer", 0.66f, 0.72f) {
     AppDrawerScreen(
       apps = apps,
       prefs = prefs,
@@ -137,22 +137,22 @@ class ScreenshotTest {
   }
 
   @Test
-  fun themes() = shot("themes", 0.44f, 0.72f) {
+  fun themes() = shot("themes", 0.80f, 0.72f) {
     ThemeManagerScreen(prefs, {}, { _, _, _, _, _, _, _ -> }, {}, {}, {})
   }
 
   @Test
-  fun customize() = shot("customize", 0.44f, 0.72f) {
+  fun customize() = shot("customize", 0.80f, 0.72f) {
     CustomizeScreen(prefs, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
   }
 
   @Test
-  fun engine() = shot("engine", 0.44f, 0.72f) {
+  fun engine() = shot("engine", 0.80f, 0.72f) {
     GlassEngineScreen(prefs, {}, {}, {}, {}, {}, {})
   }
 
   @Test
-  fun settings() = shot("settings", 0.44f, 0.72f) {
+  fun settings() = shot("settings", 0.80f, 0.72f) {
     LauncherSettingsScreen(true, 0, { android.content.Intent() }, { "" }, {}, {}, {}, {})
   }
 }

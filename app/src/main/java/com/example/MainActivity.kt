@@ -136,8 +136,8 @@ private fun GoatLauncherApp(viewModel: LauncherViewModel) {
       val backdropBlur = if (isHome) 0f else prefs.blurIntensity.coerceIn(0.32f, 1f)
       val backdropDim = when (currentDestination) {
         LauncherDestination.Home -> 0.04f
-        LauncherDestination.AppDrawer -> 0.36f
-        else -> 0.44f
+        LauncherDestination.AppDrawer -> 0.66f
+        else -> 0.80f
       }
 
       WallpaperBackdrop(
