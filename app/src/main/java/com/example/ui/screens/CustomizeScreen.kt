@@ -225,6 +225,22 @@ fun CustomizeScreen(
         CustomizeTab.WIDGETS -> {
           item {
             GlassSurface(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp)
+                .clickable { onNavigate(LauncherDestination.Widgets) },
+              cornerRadius = 24.dp,
+              strongGlow = true,
+              contentPadding = PaddingValues(16.dp),
+            ) {
+              Column {
+                Text("Add widgets", style = MaterialTheme.typography.titleMedium, color = FrostWhite)
+                Text("Widgets from your apps, Goat widgets and widget style", style = MaterialTheme.typography.bodyMedium, color = FrostSilver)
+              }
+            }
+          }
+          item {
+            GlassSurface(
               modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
               cornerRadius = 24.dp,
               contentPadding = PaddingValues(vertical = 8.dp),

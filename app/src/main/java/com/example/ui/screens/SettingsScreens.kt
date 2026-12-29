@@ -189,7 +189,7 @@ fun LauncherSettingsScreen(
       title = "Widgets",
       subtitle = "Add and manage widgets",
       testTag = "settings_widgets",
-      onClick = { onNavigate(LauncherDestination.Customize) },
+      onClick = { onNavigate(LauncherDestination.Widgets) },
     ),
     SettingsItemModel(
       icon = Icons.Rounded.Backup,

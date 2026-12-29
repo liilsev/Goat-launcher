@@ -7,6 +7,7 @@ import com.example.model.LauncherPrefs
 import com.example.model.LauncherTheme
 import com.example.model.ThemeCategory
 import com.example.model.ThemeStyle
+import com.example.model.WidgetStyle
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -162,6 +163,7 @@ fun styleToJson(style: ThemeStyle): JSONObject = JSONObject().apply {
   putOpt("labels", style.labels)
   putOpt("shadows", style.shadows)
   putOpt("icons", style.icons)
+  putOpt("widgets", style.widgets?.name)
 }
 
 fun styleFromJson(json: JSONObject): ThemeStyle {
@@ -178,6 +180,7 @@ fun styleFromJson(json: JSONObject): ThemeStyle {
     labels = flag("labels"),
     shadows = flag("shadows"),
     icons = json.optString("icons").takeIf { it in setOf("glass", "original", "mono", "tint") },
+    widgets = WidgetStyle.entries.firstOrNull { it.name.equals(json.optString("widgets"), true) },
   )
 }
 
@@ -191,6 +194,7 @@ fun LauncherPrefs.themeStyle() = ThemeStyle(
   iconSize = iconSizeScale,
   labels = showIconLabels,
   shadows = showIconShadows,
+  widgets = widgetStyle,
   icons = when {
     iconSource == IconSource.MONO -> "mono"
     iconSource == IconSource.TINT -> "tint"
@@ -217,6 +221,7 @@ fun LauncherPrefs.withTheme(themeId: String, hasIcons: Boolean): LauncherPrefs {
       iconSizeScale = style.iconSize ?: next.iconSizeScale,
       showIconLabels = style.labels ?: next.showIconLabels,
       showIconShadows = style.shadows ?: next.showIconShadows,
+      widgetStyle = style.widgets ?: next.widgetStyle,
     )
     next = when (style.icons) {
       "glass" -> next.copy(iconSource = IconSource.DEFAULT, adaptiveIcons = true)

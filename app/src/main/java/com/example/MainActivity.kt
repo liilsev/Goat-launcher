@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.os.Bundle
+import android.view.Gravity
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -19,6 +21,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -29,12 +32,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.LauncherThemes
+import com.example.data.WidgetHostController
+import com.example.model.HomeWidget
 import com.example.model.LauncherDestination
 import com.example.ui.components.GlassSurface
 import com.example.ui.components.WallpaperBackdrop
@@ -47,6 +55,7 @@ import com.example.ui.screens.HiddenAppsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LauncherSettingsScreen
 import com.example.ui.screens.ThemeManagerScreen
+import com.example.ui.screens.WidgetsScreen
 import com.example.ui.theme.FrostWhite
 import com.example.ui.theme.GoatLauncherTheme
 import com.example.viewmodel.LauncherViewModel
@@ -55,6 +64,17 @@ import kotlinx.coroutines.delay
 class MainActivity : ComponentActivity() {
 
   private val viewModel: LauncherViewModel by viewModels()
+
+  private val widgets by lazy {
+    WidgetHostController(
+      activity = this,
+      onAdded = { id ->
+        viewModel.addWidget(HomeWidget.app(id))
+        viewModel.goHome()
+      },
+      onFailed = viewModel::showMessage,
+    )
+  }
 
   private val packageReceiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
@@ -83,8 +103,25 @@ class MainActivity : ComponentActivity() {
     )
 
     setContent {
-      GoatLauncherApp(viewModel = viewModel)
+      GoatLauncherApp(viewModel = viewModel, widgets = widgets)
     }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    widgets.startListening()
+  }
+
+  override fun onStop() {
+    widgets.stopListening()
+    super.onStop()
+  }
+
+  @Deprecated("Widget setup screens still answer this way")
+  override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    if (widgets.handleResult(requestCode, resultCode)) return
+    @Suppress("DEPRECATION")
+    super.onActivityResult(requestCode, resultCode, data)
   }
 
   override fun onResume() {
@@ -106,7 +143,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun GoatLauncherApp(viewModel: LauncherViewModel) {
+private fun GoatLauncherApp(viewModel: LauncherViewModel, widgets: WidgetHostController) {
   val prefs by viewModel.prefs.collectAsStateWithLifecycle()
   val backStack by viewModel.backStack.collectAsStateWithLifecycle()
   val allApps by viewModel.allApps.collectAsStateWithLifecycle()
@@ -189,6 +226,31 @@ private fun GoatLauncherApp(viewModel: LauncherViewModel) {
             dockIcons = dockIcons,
             homeSignal = homeSignal,
             searchSignal = searchSignal,
+            onOpenClock = { viewModel.appRepository.openClock(allApps) },
+            onOpenWeather = { viewModel.appRepository.openWeather(allApps, prefs.weatherCity) },
+            onOpenBattery = { viewModel.appRepository.openBatteryUsage() },
+            onOpenCalendar = { viewModel.appRepository.openCalendar() },
+            hostedWidget = { id, modifier -> HostedWidget(widgets, id, modifier) },
+          )
+
+          LauncherDestination.Widgets -> WidgetsScreen(
+            prefs = prefs,
+            choices = remember(allApps) { widgets.choices() },
+            widgetName = { entry ->
+              when (entry) {
+                HomeWidget.BATTERY -> "Battery"
+                HomeWidget.CALENDAR -> "Calendar"
+                else -> HomeWidget.appWidgetId(entry)?.let(widgets::label) ?: "Unavailable widget"
+              }
+            },
+            onSetStyle = viewModel::setWidgetStyle,
+            onAddGoat = viewModel::addWidget,
+            onAddApp = { widgets.add(it.info) },
+            onRemove = { entry ->
+              HomeWidget.appWidgetId(entry)?.let(widgets::remove)
+              viewModel.removeWidget(entry)
+            },
+            onBack = { viewModel.navigateBack() },
           )
 
           LauncherDestination.AppDrawer -> AppDrawerScreen(
@@ -311,6 +373,28 @@ private fun GoatLauncherApp(viewModel: LauncherViewModel) {
           )
         }
       }
+    }
+  }
+}
+
+/** Another app's widget, kept at the size of the space it sits in. */
+@Composable
+private fun HostedWidget(widgets: WidgetHostController, id: Int, modifier: Modifier) {
+  BoxWithConstraints(modifier) {
+    val width = maxWidth.value.toInt()
+    val height = maxHeight.value.toInt()
+    LaunchedEffect(id, width, height) { widgets.resize(id, width, height) }
+    key(id) {
+      AndroidView(
+        factory = { context ->
+          widgets.createView(id) ?: TextView(context).apply {
+            text = "This widget is no longer available"
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+          }
+        },
+        modifier = Modifier.fillMaxSize(),
+      )
     }
   }
 }

@@ -28,6 +28,7 @@ import com.example.model.LauncherPrefs
 import com.example.model.LauncherTheme
 import com.example.model.PageTransitionStyle
 import com.example.model.ThemeCategory
+import com.example.model.WidgetStyle
 import com.example.model.WeatherSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -429,6 +430,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
+  fun setWidgetStyle(style: WidgetStyle) = updatePrefs { it.copy(widgetStyle = style) }
+  fun addWidget(entry: String) = updatePrefs { it.copy(homeWidgets = (it.homeWidgets + entry).distinct()) }
+  fun removeWidget(entry: String) = updatePrefs { it.copy(homeWidgets = it.homeWidgets - entry) }
+
   fun setHomeMode(mode: HomeMode) = updatePrefs { it.copy(homeMode = mode) }
 
   private fun iconTagFor(prefs: LauncherPrefs): String =
@@ -520,7 +525,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       return false
     }
     viewModelScope.launch {
-      prefsRepository.update { current -> parsed.copy(recentPackages = current.recentPackages) }
+      prefsRepository.update { current -> parsed.copy(
+        recentPackages = current.recentPackages,
+        homeWidgets = (current.homeWidgets + parsed.homeWidgets).distinct(),
+      ) }
       showMessage("Settings restored")
     }
     return true

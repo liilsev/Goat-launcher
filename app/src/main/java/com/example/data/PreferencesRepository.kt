@@ -19,6 +19,7 @@ import com.example.model.LauncherPrefs
 import com.example.model.LauncherTheme
 import com.example.model.PageTransitionStyle
 import com.example.model.ThemeCategory
+import com.example.model.WidgetStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -40,6 +41,8 @@ class PreferencesRepository(private val context: Context) {
     val ADAPTIVE_ICONS = booleanPreferencesKey("adaptive_icons")
     val ICON_SOURCE = stringPreferencesKey("icon_source")
     val HOME_MODE = stringPreferencesKey("home_mode")
+    val WIDGET_STYLE = stringPreferencesKey("widget_style")
+    val HOME_WIDGETS_JSON = stringPreferencesKey("home_widgets_json")
     val GLASS_STYLE = stringPreferencesKey("glass_style")
     val BLUR_INTENSITY = floatPreferencesKey("blur_intensity")
     val TRANSPARENCY = floatPreferencesKey("transparency")
@@ -82,6 +85,8 @@ class PreferencesRepository(private val context: Context) {
       adaptiveIcons = p[Keys.ADAPTIVE_ICONS] ?: true,
       iconSource = p[Keys.ICON_SOURCE] ?: IconSource.DEFAULT,
       homeMode = enumOrDefault(p[Keys.HOME_MODE], HomeMode.DRAWER),
+      widgetStyle = enumOrDefault(p[Keys.WIDGET_STYLE], WidgetStyle.GLASS),
+      homeWidgets = decodeStringList(p[Keys.HOME_WIDGETS_JSON]),
       glassStyle = enumOrDefault(p[Keys.GLASS_STYLE], GlassStylePreset.FROSTED),
       blurIntensity = (p[Keys.BLUR_INTENSITY] ?: 0.72f).coerceIn(0f, 1f),
       transparency = (p[Keys.TRANSPARENCY] ?: 0.78f).coerceIn(0.2f, 0.96f),
@@ -124,6 +129,8 @@ class PreferencesRepository(private val context: Context) {
     p[Keys.ADAPTIVE_ICONS] = next.adaptiveIcons
     p[Keys.ICON_SOURCE] = next.iconSource
     p[Keys.HOME_MODE] = next.homeMode.name
+    p[Keys.WIDGET_STYLE] = next.widgetStyle.name
+    p[Keys.HOME_WIDGETS_JSON] = encodeStringList(next.homeWidgets)
     p[Keys.GLASS_STYLE] = next.glassStyle.name
     p[Keys.BLUR_INTENSITY] = next.blurIntensity
     p[Keys.TRANSPARENCY] = next.transparency
@@ -160,6 +167,9 @@ class PreferencesRepository(private val context: Context) {
     root.put("adaptiveIcons", prefs.adaptiveIcons)
     root.put("iconSource", prefs.iconSource)
     root.put("homeMode", prefs.homeMode.name)
+    root.put("widgetStyle", prefs.widgetStyle.name)
+    // Other apps' widgets belong to this phone only; Goat's own can travel.
+    root.put("homeWidgets", JSONArray(prefs.homeWidgets.filter { it.startsWith("goat:") }))
     root.put("glassStyle", prefs.glassStyle.name)
     root.put("blurIntensity", prefs.blurIntensity.toDouble())
     root.put("transparency", prefs.transparency.toDouble())
@@ -207,6 +217,8 @@ class PreferencesRepository(private val context: Context) {
         adaptiveIcons = o.optBoolean("adaptiveIcons", true),
         iconSource = o.optString("iconSource", IconSource.DEFAULT),
         homeMode = enumOrDefault(o.optString("homeMode"), HomeMode.DRAWER),
+        widgetStyle = enumOrDefault(o.optString("widgetStyle"), WidgetStyle.GLASS),
+        homeWidgets = decodeStringList(o.optJSONArray("homeWidgets")?.toString()),
         glassStyle = enumOrDefault(o.optString("glassStyle"), GlassStylePreset.FROSTED),
         blurIntensity = o.optDouble("blurIntensity", 0.72).toFloat().coerceIn(0f, 1f),
         transparency = o.optDouble("transparency", 0.78).toFloat().coerceIn(0.2f, 0.96f),

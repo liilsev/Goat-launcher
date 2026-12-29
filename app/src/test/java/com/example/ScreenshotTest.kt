@@ -17,6 +17,8 @@ import com.example.model.AppCategory
 import com.example.model.AppEntry
 import com.example.model.GoatGlyph
 import com.example.model.HomeMode
+import com.example.model.HomeWidget
+import com.example.model.WidgetStyle
 import com.example.model.LauncherPrefs
 import com.example.model.WeatherSnapshot
 import com.example.ui.components.WallpaperBackdrop
@@ -26,6 +28,7 @@ import com.example.ui.screens.GlassEngineScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LauncherSettingsScreen
 import com.example.ui.screens.ThemeManagerScreen
+import com.example.ui.screens.WidgetsScreen
 import com.example.ui.theme.GoatLauncherTheme
 import org.junit.Rule
 import org.junit.Test
@@ -140,6 +143,37 @@ class ScreenshotTest {
       onUpdateCity = {},
       loadIcon = { icon(it) },
     )
+  }
+
+  @Test
+  fun widgets() = shot("widgets", 0.04f, 0f) {
+    HomeScreen(
+      apps = apps.take(8),
+      prefs = prefs.copy(homeWidgets = listOf(HomeWidget.CALENDAR, HomeWidget.BATTERY), widgetStyle = WidgetStyle.OUTLINE),
+      weather = WeatherSnapshot(temperatureC = 22, weatherCode = 2),
+      batteryPercent = 80,
+      searchQuery = "",
+      onSearchQueryChange = {},
+      onSubmitWebSearch = {},
+      onVoiceSearch = {},
+      onLaunchApp = {},
+      onLaunchDialer = {},
+      onLaunchMessages = {},
+      onLaunchCamera = {},
+      onNavigate = {},
+      onPerformGesture = {},
+      onTogglePin = {},
+      onToggleHide = {},
+      onOpenAppInfo = {},
+      onUninstallApp = {},
+      onUpdateCity = {},
+      loadIcon = { icon(it) },
+    )
+  }
+
+  @Test
+  fun picker() = shot("picker", 0.80f, 0.72f) {
+    WidgetsScreen(prefs.copy(homeWidgets = listOf(HomeWidget.BATTERY)), emptyList(), { "Battery" }, {}, {}, {}, {}, {})
   }
 
   @Test

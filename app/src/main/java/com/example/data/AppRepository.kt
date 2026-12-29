@@ -21,6 +21,7 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
+import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.LruCache
@@ -38,6 +39,8 @@ import kotlin.math.max
 class AppRepository(private val context: Context) {
 
   private companion object {
+    val CLOCK_APPS = listOf("com.android.deskclock", "com.google.android.deskclock", "com.sec.android.app.clockpackage", "com.coloros.alarmclock")
+    val WEATHER_APPS = listOf("com.miui.weather2", "com.sec.android.daemonapp", "com.coloros.weather2", "net.oneplus.weather", "com.google.android.apps.weather")
     val PHONE_APPS = setOf("com.google.android.dialer", "com.android.dialer", "com.android.contacts", "com.samsung.android.dialer")
     val CONTACTS_APPS = setOf("com.google.android.contacts", "com.android.contacts", "com.samsung.android.app.contacts")
     val MESSAGE_APPS = setOf("com.google.android.apps.messaging", "com.android.mms", "com.android.messaging", "com.samsung.android.messaging")
@@ -364,6 +367,33 @@ class AppRepository(private val context: Context) {
     val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
     return if (level >= 0 && scale > 0) (level * 100) / scale else -1
   }
+
+  fun openClock(apps: List<AppEntry>): Boolean {
+    if (startSafely(Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) return true
+    val clock = findApp(apps, CLOCK_APPS, listOf("clock", "horloge"))
+    return clock != null && launchApp(clock)
+  }
+
+  /** The phone's weather app, or a web forecast when it has none. */
+  fun openWeather(apps: List<AppEntry>, city: String): Boolean {
+    val weather = findApp(apps, WEATHER_APPS, listOf("weather", "météo", "meteo", "طقس"))
+    if (weather != null && launchApp(weather)) return true
+    return launchWebSearch("weather $city")
+  }
+
+  fun openCalendar(): Boolean = startSafely(
+    Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+  )
+
+  fun openBatteryUsage(): Boolean =
+    startSafely(Intent(Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+  private fun findApp(apps: List<AppEntry>, known: List<String>, words: List<String>): AppEntry? =
+    known.firstNotNullOfOrNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
+      ?: apps.firstOrNull { app ->
+        words.any { app.label.contains(it, ignoreCase = true) || app.packageName.contains(it, ignoreCase = true) }
+      }
 
   private fun startSafely(intent: Intent): Boolean {
     return try {

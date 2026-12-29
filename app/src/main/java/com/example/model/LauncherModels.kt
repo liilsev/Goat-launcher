@@ -56,6 +56,24 @@ enum class HomeMode(val label: String) {
   ALL_ON_HOME("No drawer"),
 }
 
+enum class WidgetStyle(val label: String) {
+  GLASS("Glass"),
+  SOLID("Solid"),
+  OUTLINE("Outline"),
+  MINIMAL("Clear"),
+}
+
+/** Entries in the home widget list. */
+object HomeWidget {
+  const val BATTERY = "goat:battery"
+  const val CALENDAR = "goat:calendar"
+  private const val APP = "app:"
+
+  fun app(id: Int) = "$APP$id"
+  fun appWidgetId(entry: String): Int? =
+    if (entry.startsWith(APP)) entry.removePrefix(APP).toIntOrNull() else null
+}
+
 /** Where app icons come from. Stored as a short string in the settings. */
 object IconSource {
   const val DEFAULT = ""
@@ -96,6 +114,7 @@ data class ThemeStyle(
   val shadows: Boolean? = null,
   /** "glass", "original", "mono" or "tint". */
   val icons: String? = null,
+  val widgets: WidgetStyle? = null,
 )
 
 @Immutable
@@ -137,6 +156,8 @@ data class LauncherPrefs(
   val adaptiveIcons: Boolean = true,
   val iconSource: String = IconSource.DEFAULT,
   val homeMode: HomeMode = HomeMode.DRAWER,
+  val widgetStyle: WidgetStyle = WidgetStyle.GLASS,
+  val homeWidgets: List<String> = emptyList(),
   val glassStyle: GlassStylePreset = GlassStylePreset.FROSTED,
   val blurIntensity: Float = 0.72f,
   val transparency: Float = 0.78f,
@@ -172,4 +193,5 @@ sealed interface LauncherDestination {
   data object Gestures : LauncherDestination
   data object HiddenApps : LauncherDestination
   data object About : LauncherDestination
+  data object Widgets : LauncherDestination
 }

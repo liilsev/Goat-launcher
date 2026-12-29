@@ -8,6 +8,8 @@ import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -98,6 +100,8 @@ import com.example.model.LauncherDestination
 import com.example.model.LauncherPrefs
 import com.example.model.PageTransitionStyle
 import com.example.model.WeatherSnapshot
+import com.example.model.WidgetStyle
+import com.example.ui.components.WidgetCard
 import com.example.ui.components.GlassDockIcon
 import com.example.ui.components.GlassSurface
 import com.example.ui.components.IllustratedWeatherIcon
@@ -136,6 +140,11 @@ fun HomeScreen(
   dockIcons: Map<GoatGlyph, Bitmap> = emptyMap(),
   homeSignal: Int = 0,
   searchSignal: Int = 0,
+  onOpenClock: () -> Unit = {},
+  onOpenWeather: () -> Unit = {},
+  onOpenBattery: () -> Unit = {},
+  onOpenCalendar: () -> Unit = {},
+  hostedWidget: @Composable (Int, Modifier) -> Unit = { _, _ -> },
 ) {
   val config = LocalGlassConfig.current
   val haptics = LocalHapticFeedback.current
@@ -232,6 +241,8 @@ fun HomeScreen(
           if (prefs.showClockWidget) {
             ClockGlassCard(
               use24Hour = prefs.use24HourClock,
+              style = prefs.widgetStyle,
+              onClick = onOpenClock,
               modifier = Modifier
                 .weight(if (prefs.showWeatherWidget) 1.55f else 1f)
                 .height(134.dp),
@@ -241,7 +252,10 @@ fun HomeScreen(
             WeatherGlassCard(
               weather = weather,
               batteryPercent = batteryPercent,
-              onClick = { showCityDialog = true },
+              style = prefs.widgetStyle,
+              // Until a city has a reading there is no forecast to open.
+              onClick = { if (weather.temperatureC == null) showCityDialog = true else onOpenWeather() },
+              onLongClick = { showCityDialog = true },
               modifier = Modifier
                 .weight(1f)
                 .height(134.dp),
@@ -251,7 +265,21 @@ fun HomeScreen(
       }
 
       // Open wallpaper breathing zone showing aurora mountains & blossom tree
-      if (noDrawer) Spacer(modifier = Modifier.height(14.dp)) else Spacer(modifier = Modifier.weight(1f))
+      val shelf: @Composable (Modifier) -> Unit = { shelfModifier ->
+        WidgetShelf(prefs, batteryPercent, onOpenBattery, onOpenCalendar, hostedWidget, shelfModifier)
+      }
+      Spacer(modifier = Modifier.height(14.dp))
+      when {
+        noDrawer -> if (prefs.homeWidgets.isNotEmpty()) {
+          shelf(Modifier.fillMaxWidth().height(150.dp))
+          Spacer(modifier = Modifier.height(12.dp))
+        }
+        prefs.homeWidgets.isEmpty() -> Spacer(modifier = Modifier.weight(1f))
+        else -> {
+          shelf(Modifier.fillMaxWidth().weight(1f))
+          Spacer(modifier = Modifier.height(14.dp))
+        }
+      }
 
       // Glossy Liquid-Glass Search Capsule
       if (prefs.showSearchBar) {
@@ -501,6 +529,10 @@ fun HomeScreen(
   if (showHomeQuickMenu) {
     HomeQuickMenuDialog(
       onDismiss = { showHomeQuickMenu = false },
+      onSelectWidgets = {
+        showHomeQuickMenu = false
+        onNavigate(LauncherDestination.Widgets)
+      },
       onSelectThemeManager = {
         showHomeQuickMenu = false
         onNavigate(LauncherDestination.ThemeManager)
@@ -524,6 +556,8 @@ fun HomeScreen(
 @Composable
 private fun ClockGlassCard(
   use24Hour: Boolean,
+  style: WidgetStyle,
+  onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -554,11 +588,12 @@ private fun ClockGlassCard(
     SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(nowMillis))
   }
 
-  GlassSurface(
-    modifier = modifier.testTag("home_clock_widget"),
-    cornerRadius = 28.dp,
-    highlightAccent = true,
-    alphaMultiplier = 0.78f,
+  WidgetCard(
+    style = style,
+    modifier = modifier
+      .clip(RoundedCornerShape(28.dp))
+      .clickable(onClick = onClick)
+      .testTag("home_clock_widget"),
     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
   ) {
     Column(
@@ -594,16 +629,17 @@ private fun ClockGlassCard(
 private fun WeatherGlassCard(
   weather: WeatherSnapshot,
   batteryPercent: Int,
+  style: WidgetStyle,
   onClick: () -> Unit,
+  onLongClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  GlassSurface(
+  WidgetCard(
+    style = style,
     modifier = modifier
-      .clickable(onClick = onClick)
+      .clip(RoundedCornerShape(28.dp))
+      .combinedClickable(onClick = onClick, onLongClick = onLongClick)
       .testTag("home_weather_widget"),
-    cornerRadius = 28.dp,
-    highlightAccent = true,
-    alphaMultiplier = 0.78f,
     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
   ) {
     Column(
@@ -811,6 +847,7 @@ private fun DialogActionRow(
 @Composable
 private fun HomeQuickMenuDialog(
   onDismiss: () -> Unit,
+  onSelectWidgets: () -> Unit,
   onSelectThemeManager: () -> Unit,
   onSelectCustomize: () -> Unit,
   onSelectGlassEngine: () -> Unit,
@@ -823,6 +860,7 @@ private fun HomeQuickMenuDialog(
     title = { Text("GOAT Launcher", style = MaterialTheme.typography.titleLarge) },
     text = {
       Column {
+        DialogActionRow(Icons.Rounded.Widgets, "Widgets", onSelectWidgets)
         DialogActionRow(Icons.Rounded.Palette, stringResource(R.string.theme_manager), onSelectThemeManager)
         DialogActionRow(Icons.Rounded.Tune, stringResource(R.string.customize), onSelectCustomize)
         DialogActionRow(Icons.Rounded.WbCloudy, stringResource(R.string.glass_engine), onSelectGlassEngine)

@@ -3,6 +3,8 @@ package com.example.data
 import com.example.R
 import com.example.model.LauncherTheme
 import com.example.model.ThemeCategory
+import com.example.model.ThemeStyle
+import com.example.model.WidgetStyle
 
 object LauncherThemes {
   val auroraDream = LauncherTheme(
@@ -17,6 +19,7 @@ object LauncherThemes {
     bgMidArgb = 0xFF1A1038,
     bgEndArgb = 0xFF091A2E,
     isFeaturedHero = true,
+    style = ThemeStyle(widgets = WidgetStyle.GLASS),
   )
 
   val glassLife = LauncherTheme(
@@ -30,6 +33,7 @@ object LauncherThemes {
     bgStartArgb = 0xFF040919,
     bgMidArgb = 0xFF0B214A,
     bgEndArgb = 0xFF061530,
+    style = ThemeStyle(widgets = WidgetStyle.GLASS),
   )
 
   val darkInfinity = LauncherTheme(
@@ -43,6 +47,7 @@ object LauncherThemes {
     bgStartArgb = 0xFF05040D,
     bgMidArgb = 0xFF1D1030,
     bgEndArgb = 0xFF080A1A,
+    style = ThemeStyle(widgets = WidgetStyle.SOLID),
   )
 
   val neonGlow = LauncherTheme(
@@ -56,6 +61,7 @@ object LauncherThemes {
     bgStartArgb = 0xFF0B0414,
     bgMidArgb = 0xFF3B0E49,
     bgEndArgb = 0xFF0B0C1E,
+    style = ThemeStyle(widgets = WidgetStyle.OUTLINE),
   )
 
   val oceanGlass = LauncherTheme(
@@ -69,6 +75,7 @@ object LauncherThemes {
     bgStartArgb = 0xFF071525,
     bgMidArgb = 0xFF1E3A5F,
     bgEndArgb = 0xFF0A1D33,
+    style = ThemeStyle(widgets = WidgetStyle.GLASS),
   )
 
   val minimalClear = LauncherTheme(
@@ -82,6 +89,7 @@ object LauncherThemes {
     bgStartArgb = 0xFF0F172A,
     bgMidArgb = 0xFF23304A,
     bgEndArgb = 0xFF111827,
+    style = ThemeStyle(widgets = WidgetStyle.MINIMAL),
   )
 
   val purpleVoid = LauncherTheme(
@@ -95,6 +103,7 @@ object LauncherThemes {
     bgStartArgb = 0xFF090414,
     bgMidArgb = 0xFF2E1065,
     bgEndArgb = 0xFF0A061C,
+    style = ThemeStyle(widgets = WidgetStyle.SOLID),
   )
 
   val builtIn: List<LauncherTheme> = listOf(
