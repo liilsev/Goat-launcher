@@ -94,6 +94,11 @@ private data class SettingsItemModel(
   val onClick: () -> Unit,
 )
 
+/** Android only shows the "default home app" question to a request made for a result. */
+@Composable
+private fun rememberDefaultHomeRequest() =
+  rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+
 @Composable
 fun LauncherSettingsScreen(
   isDefaultLauncher: Boolean,
@@ -106,6 +111,7 @@ fun LauncherSettingsScreen(
   onBack: () -> Unit,
 ) {
   BackHandler(onBack = onBack)
+  val setDefault = rememberDefaultHomeRequest()
 
   val context = LocalContext.current
   val config = LocalGlassConfig.current
@@ -290,7 +296,7 @@ fun LauncherSettingsScreen(
           GlassSurface(
             modifier = Modifier
               .fillMaxWidth()
-              .clickable { runCatching { context.startActivity(defaultLauncherIntent()) } }
+              .clickable { runCatching { setDefault.launch(defaultLauncherIntent()) } }
               .testTag("set_default_launcher_card"),
             shape = RoundedCornerShape(50),
             strongGlow = true,
@@ -547,6 +553,7 @@ fun AboutScreen(
   onBack: () -> Unit,
 ) {
   BackHandler(onBack = onBack)
+  val setDefault = rememberDefaultHomeRequest()
 
   val context = LocalContext.current
   val config = LocalGlassConfig.current
@@ -643,7 +650,7 @@ fun AboutScreen(
             )
             Spacer(modifier = Modifier.height(10.dp))
             Button(
-              onClick = { runCatching { context.startActivity(defaultLauncherIntent()) } },
+              onClick = { runCatching { setDefault.launch(defaultLauncherIntent()) } },
               colors = ButtonDefaults.buttonColors(containerColor = config.accentPrimary),
             ) {
               Text(
