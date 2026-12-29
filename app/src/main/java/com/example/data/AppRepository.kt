@@ -1,0 +1,272 @@
+package com.example.data
+
+import android.annotation.SuppressLint
+import android.app.role.RoleManager
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.provider.MediaStore
+import android.provider.Settings
+import android.util.LruCache
+import androidx.core.graphics.createBitmap
+import com.example.model.AppCategory
+import com.example.model.AppEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+class AppRepository(private val context: Context) {
+
+  private val packageManager: PackageManager = context.packageManager
+  private val iconCache = LruCache<String, Bitmap>(160)
+
+  suspend fun loadInstalledApps(): List<AppEntry> = withContext(Dispatchers.IO) {
+    val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      packageManager.queryIntentActivities(
+        launcherIntent,
+        PackageManager.ResolveInfoFlags.of(0L),
+      )
+    } else {
+      @Suppress("DEPRECATION")
+      packageManager.queryIntentActivities(launcherIntent, 0)
+    }
+
+    val selfPackage = context.packageName
+    resolveInfos
+      .asSequence()
+      .filter { it.activityInfo != null && it.activityInfo.packageName != selfPackage }
+      .map { info ->
+        val activityInfo = info.activityInfo
+        val appInfo = activityInfo.applicationInfo
+        val rawLabel = info.loadLabel(packageManager)?.toString()?.trim().orEmpty()
+        val label = rawLabel.ifEmpty { activityInfo.packageName.substringAfterLast('.') }
+        val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        val firstChar = label.firstOrNull()?.uppercaseChar()
+        val sortLetter = if (firstChar != null && firstChar in 'A'..'Z') {
+          firstChar.toString()
+        } else {
+          "#"
+        }
+        AppEntry(
+          packageName = activityInfo.packageName,
+          activityName = activityInfo.name,
+          label = label,
+          category = classifyApp(activityInfo.packageName, label, appInfo),
+          isSystemApp = isSystem,
+          sortLetter = sortLetter,
+        )
+      }
+      .distinctBy { it.key }
+      .sortedBy { it.label.lowercase(Locale.getDefault()) }
+      .toList()
+  }
+
+  private fun classifyApp(
+    packageName: String,
+    label: String,
+    appInfo: ApplicationInfo,
+  ): AppCategory {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      when (appInfo.category) {
+        ApplicationInfo.CATEGORY_GAME -> return AppCategory.GAMES
+        ApplicationInfo.CATEGORY_SOCIAL -> return AppCategory.SOCIAL
+        ApplicationInfo.CATEGORY_AUDIO,
+        ApplicationInfo.CATEGORY_VIDEO,
+        ApplicationInfo.CATEGORY_IMAGE,
+        -> return AppCategory.MEDIA
+        ApplicationInfo.CATEGORY_PRODUCTIVITY,
+        ApplicationInfo.CATEGORY_MAPS,
+        ApplicationInfo.CATEGORY_NEWS,
+        -> return AppCategory.TOOLS
+      }
+    }
+    val token = "${packageName.lowercase()} ${label.lowercase()}"
+    return when {
+      listOf("game", "playgames", "clash", "pubg", "roblox", "minecraft", "chess", "candy")
+        .any { token.contains(it) } -> AppCategory.GAMES
+      listOf("whatsapp", "telegram", "instagram", "facebook", "snap", "tiktok", "twitter", "x.", "discord", "reddit", "messenger", "signal", "sms", "mms", "dialer", "contacts", "phone", "message")
+        .any { token.contains(it) } -> AppCategory.SOCIAL
+      listOf("youtube", "spotify", "netflix", "music", "audio", "video", "gallery", "photos", "camera", "podcast", "vlc", "twitch", "movie")
+        .any { token.contains(it) } -> AppCategory.MEDIA
+      else -> AppCategory.TOOLS
+    }
+  }
+
+  suspend fun loadAppIcon(app: AppEntry, sizePx: Int = 144): Bitmap? = withContext(Dispatchers.IO) {
+    val cacheKey = "${app.key}@$sizePx"
+    iconCache.get(cacheKey)?.let { return@withContext it }
+
+    val drawable = try {
+      packageManager.getActivityIcon(ComponentName(app.packageName, app.activityName))
+    } catch (_: Exception) {
+      try {
+        packageManager.getApplicationIcon(app.packageName)
+      } catch (_: Exception) {
+        return@withContext null
+      }
+    }
+
+    val bitmap = drawableToBitmap(drawable, sizePx)
+    iconCache.put(cacheKey, bitmap)
+    bitmap
+  }
+
+  private fun drawableToBitmap(drawable: Drawable, targetSize: Int): Bitmap {
+    if (drawable is BitmapDrawable && drawable.bitmap != null) {
+      val src = drawable.bitmap
+      if (src.width == targetSize && src.height == targetSize) return src
+      return Bitmap.createScaledBitmap(src, targetSize, targetSize, true)
+    }
+    val bitmap = createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    drawable.setBounds(0, 0, canvas.width, canvas.height)
+    drawable.draw(canvas)
+    return bitmap
+  }
+
+  fun launchApp(app: AppEntry): Boolean {
+    return try {
+      val intent = Intent(Intent.ACTION_MAIN).apply {
+        addCategory(Intent.CATEGORY_LAUNCHER)
+        component = ComponentName(app.packageName, app.activityName)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+      }
+      context.startActivity(intent)
+      true
+    } catch (_: Exception) {
+      val fallback = packageManager.getLaunchIntentForPackage(app.packageName)
+      if (fallback != null) {
+        fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(fallback) }.isSuccess
+      } else {
+        false
+      }
+    }
+  }
+
+  fun openAppInfo(packageName: String) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+      data = Uri.fromParts("package", packageName, null)
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
+  }
+
+  fun requestUninstall(packageName: String) {
+    val intent = Intent(Intent.ACTION_DELETE).apply {
+      data = Uri.fromParts("package", packageName, null)
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
+  }
+
+  fun launchDialer(): Boolean {
+    val intent = Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return startSafely(intent)
+  }
+
+  fun launchMessages(): Boolean {
+    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return startSafely(intent)
+  }
+
+  fun launchCamera(): Boolean {
+    val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return startSafely(intent)
+  }
+
+  fun launchWebSearch(query: String? = null): Boolean {
+    if (!query.isNullOrBlank()) {
+      val webSearch = Intent(Intent.ACTION_WEB_SEARCH).apply {
+        putExtra("query", query)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      if (startSafely(webSearch)) return true
+      val browser = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("https://www.google.com/search?q=${Uri.encode(query)}"),
+      ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      return startSafely(browser)
+    }
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return startSafely(intent)
+  }
+
+  fun launchVoiceSearch(): Boolean {
+    val voiceIntent = Intent(Intent.ACTION_WEB_SEARCH).apply {
+      action = "android.speech.action.WEB_SEARCH"
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return startSafely(voiceIntent) || launchWebSearch()
+  }
+
+  @SuppressLint("WrongConstant")
+  fun expandNotificationShade() {
+    runCatching {
+      val statusBarService = context.getSystemService("statusbar") ?: return
+      val statusBarManager = Class.forName("android.app.StatusBarManager")
+      val method = statusBarManager.getMethod("expandNotificationsPanel")
+      method.invoke(statusBarService)
+    }
+  }
+
+  fun isDefaultLauncher(): Boolean {
+    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+    val resolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      packageManager.resolveActivity(
+        intent,
+        PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+      )
+    } else {
+      @Suppress("DEPRECATION")
+      packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+    }
+    return resolveInfo?.activityInfo?.packageName == context.packageName
+  }
+
+  fun buildDefaultLauncherIntent(): Intent {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      val roleManager = context.getSystemService(RoleManager::class.java)
+      if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
+        roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
+      } else {
+        Intent(Settings.ACTION_HOME_SETTINGS)
+      }
+    } else {
+      Intent(Settings.ACTION_HOME_SETTINGS)
+    }
+  }
+
+  fun getBatteryPercent(): Int {
+    val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+    val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+    return if (level >= 0 && scale > 0) (level * 100) / scale else -1
+  }
+
+  private fun startSafely(intent: Intent): Boolean {
+    return try {
+      context.startActivity(intent)
+      true
+    } catch (_: ActivityNotFoundException) {
+      false
+    } catch (_: Exception) {
+      false
+    }
+  }
+}

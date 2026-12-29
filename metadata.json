@@ -1,0 +1,6 @@
+{
+  "name": "GOAT Launcher",
+  "description": "A clean, minimal liquid-glass Android home screen launcher with custom themes, glass controls, and fast app discovery.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
