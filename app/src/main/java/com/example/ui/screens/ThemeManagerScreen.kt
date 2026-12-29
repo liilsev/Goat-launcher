@@ -171,8 +171,6 @@ fun ThemeManagerScreen(
         GlassChip(
           label = category.label,
           selected = !iconsTab && selectedTab == category,
-          leadingIcon = if (category == ThemeCategory.FEATURED) GoatCrown else null,
-          leadingTint = if (category == ThemeCategory.FEATURED) SolarGold else null,
           onClick = {
             selectedTab = category
             iconsTab = false
